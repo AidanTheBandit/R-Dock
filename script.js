@@ -96,10 +96,9 @@ async function requestMicrophonePermission() {
         // Enhanced Android WebView detection for R1 device
         const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
                                 /Android.*wv/.test(navigator.userAgent) ||
-                                (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome')) ||
-                                /rabbit|r1/i.test(navigator.userAgent);
+                                (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
 
-        console.log('Android WebView/R1 detected:', isAndroidWebView);
+        console.log('Android WebView detected:', isAndroidWebView);
 
         // R1-optimized audio constraints
         const constraints = {
@@ -240,10 +239,9 @@ function initSpeechRecognition() {
     // Enhanced Android WebView detection for R1 device
     const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
                             /Android.*wv/.test(navigator.userAgent) ||
-                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome')) ||
-                            /rabbit|r1/i.test(navigator.userAgent);
+                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
 
-    console.log('R1/Android WebView detected:', isAndroidWebView);
+    console.log('Android WebView detected:', isAndroidWebView);
 
     // Check for speech recognition API availability
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -928,19 +926,56 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.getElementById('testSpeechBtn').addEventListener('click', function() {
-        console.log('=== R1 Speech Recognition Diagnostic ===');
-        runR1SpeechDiagnostic();
+        console.log('=== Speech Recognition Test ===');
+        updateStatus('Testing speech recognition...', 'connecting');
+
+        if (!recognition) {
+            console.error('Speech recognition not initialized');
+            updateStatus('Speech recognition not available', 'stopped');
+            return;
+        }
+
+        // Check if already listening to avoid InvalidStateError
+        if (isListening) {
+            console.log('Speech recognition already active, stopping first...');
+            try {
+                recognition.stop();
+                updateStatus('Stopped existing recognition, starting test...', 'connecting');
+                // Wait a moment then start test
+                setTimeout(() => {
+                    if (!isListening) {
+                        startTestRecognition();
+                    }
+                }, 500);
+            } catch (stopError) {
+                console.error('Failed to stop existing recognition:', stopError);
+                updateStatus('Failed to stop existing recognition', 'stopped');
+            }
+        } else {
+            startTestRecognition();
+        }
     });
+
+    function startTestRecognition() {
+        try {
+            recognition.start();
+            console.log('Started speech recognition test');
+            updateStatus('Speech recognition test active - speak now', 'listening');
+        } catch (error) {
+            console.error('Failed to start speech recognition test:', error);
+            updateStatus('Speech recognition test failed: ' + error.message, 'stopped');
+        }
+    }
 
     // Toggle recording button removed - continuous listening mode
 });
 
 // Initialize and start listening on page load
 document.addEventListener('DOMContentLoaded', async function() {
-    updateStatus('Initializing Voice Assistant for R1...', 'connecting');
+    updateStatus('Initializing Voice Assistant...', 'connecting');
 
-    // Enhanced R1 device detection and logging
-    console.log('=== R1 Device Compatibility Check ===');
+    // Enhanced device detection and logging
+    console.log('=== Device Compatibility Check ===');
     console.log('User Agent:', navigator.userAgent);
     console.log('Platform:', navigator.platform);
     console.log('Language:', navigator.language);
@@ -950,13 +985,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log('getUserMedia available:', typeof navigator.mediaDevices?.getUserMedia);
     console.log('Permissions API available:', typeof navigator.permissions);
     
-    // R1-specific detection
-    const isR1Device = /rabbit|r1/i.test(navigator.userAgent);
+    // Device detection
     const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
                             /Android.*wv/.test(navigator.userAgent) ||
                             (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
     
-    console.log('R1 Device detected:', isR1Device);
     console.log('Android WebView detected:', isAndroidWebView);
     console.log('R1 PluginMessageHandler available:', typeof PluginMessageHandler !== 'undefined');
     console.log('================================');
