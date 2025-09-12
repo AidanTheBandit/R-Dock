@@ -222,24 +222,33 @@ function initSpeechRecognition() {
     recognition.onend = function() {
         isListening = false;
         console.log('Speech recognition ended');
-        updateStatus('Reconnecting...', 'connecting');
-        // Auto-restart after a short delay
-        setTimeout(() => {
-            if (!isListening && permissionGranted) {
-                startListening();
-            }
-        }, 1000);
+
+        // In continuous listening mode, don't auto-restart immediately
+        // Let voice activity detection handle when to restart
+        updateStatus('Ready for wake words...', 'listening');
+
+        // Only restart if we have permission and are in continuous mode
+        if (permissionGranted && isRecording) {
+            // Small delay before being ready for next wake word
+            setTimeout(() => {
+                if (!isListening && permissionGranted) {
+                    console.log('Ready for next wake word detection');
+                }
+            }, 500);
+        }
     };
 
     recognition.onerror = function(event) {
         console.error('Speech recognition error:', event.error);
-        updateStatus('Error: ' + event.error + ' - Retrying...', 'stopped');
-        // Auto-restart after error
+        updateStatus('Recognition error: ' + event.error, 'stopped');
+
+        // In continuous mode, retry after error but with longer delay
         setTimeout(() => {
-            if (!isListening && permissionGranted) {
+            if (!isListening && permissionGranted && isRecording) {
+                console.log('Retrying speech recognition after error');
                 startListening();
             }
-        }, 2000);
+        }, 3000);
     };
 
     recognition.onresult = function(event) {
@@ -261,19 +270,39 @@ function initSpeechRecognition() {
             document.getElementById('transcript').textContent = currentTranscript;
             lastTranscript = currentTranscript;
 
-            // Check for wake words
+            // Check for wake words in continuous listening mode
             const lowerTranscript = currentTranscript.toLowerCase();
             if (lowerTranscript.includes('hey rabbit') || lowerTranscript.includes('r1')) {
-                // Extract the prompt after the wake word
-                let prompt = currentTranscript;
-                if (lowerTranscript.includes('hey rabbit')) {
-                    prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('hey rabbit') + 10).trim();
-                } else if (lowerTranscript.includes('r1')) {
-                    prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('r1') + 2).trim();
-                }
+                const currentTime = Date.now();
 
-                if (prompt) {
-                    sendToAI(prompt);
+                // Prevent wake word spam (minimum 3 seconds between detections)
+                if ((currentTime - lastWakeWordTime) > 3000) {
+                    lastWakeWordTime = currentTime;
+                    wakeWordDetected = true;
+
+                    console.log('Wake word detected:', lowerTranscript);
+
+                    // Extract the prompt after the wake word
+                    let prompt = currentTranscript;
+                    if (lowerTranscript.includes('hey rabbit')) {
+                        prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('hey rabbit') + 10).trim();
+                    } else if (lowerTranscript.includes('r1')) {
+                        prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('r1') + 2).trim();
+                    }
+
+                    if (prompt) {
+                        console.log('Sending prompt to AI:', prompt);
+                        sendToAI(prompt);
+                        updateStatus('Wake word detected - sending to AI', 'listening');
+                    } else {
+                        console.log('Wake word detected but no prompt found');
+                        updateStatus('Wake word detected - waiting for command', 'listening');
+                    }
+
+                    // Reset wake word detection after processing
+                    setTimeout(() => {
+                        wakeWordDetected = false;
+                    }, 1000);
                 }
             }
         }
@@ -356,9 +385,9 @@ async function initAudioProcessing() {
         scriptProcessor.connect(audioContext.destination);
         console.log('Connected audio processing nodes');
 
-        // Set recording to true by default for continuous listening
+        // Recording is always enabled in continuous listening mode
         isRecording = true;
-        console.log('Audio processing initialized - continuous recording enabled');
+        console.log('Audio processing initialized - continuous recording always enabled');
 
         return true;
 
@@ -394,10 +423,9 @@ function startRecognition() {
 
     if (!isListening) {
         try {
-            // Enable microphone recording (R1-Walky style)
-            enableRecording(true);
+            // Microphone is always enabled in continuous listening mode
             recognition.start();
-            console.log('Started speech recognition with R1-Walky audio setup');
+            console.log('Started speech recognition for wake word detection');
         } catch (error) {
             console.error('Failed to start recognition:', error);
             updateStatus('Failed to start - Retrying...', 'stopped');
@@ -406,37 +434,8 @@ function startRecognition() {
     }
 }
 
-// Enable or disable microphone recording (R1-Walky style PTT mode)
-function enableRecording(enable) {
-    if (!mediaStream) {
-        console.error('No media stream available to enable/disable recording');
-        return;
-    }
-
-    const audioTracks = mediaStream.getAudioTracks();
-    console.log(`Enabling recording: ${enable}, found ${audioTracks.length} audio tracks`);
-
-    audioTracks.forEach((track, index) => {
-        const wasEnabled = track.enabled;
-        track.enabled = enable;
-        console.log(`Track ${index}: ${track.label} | ${wasEnabled} → ${track.enabled} | readyState: ${track.readyState}`);
-    });
-
-    isRecording = enable;
-    console.log(`Recording ${enable ? 'ENABLED' : 'DISABLED'} - audioContext state: ${audioContext?.state}`);
-
-    // Update button state if it exists
-    const btn = document.getElementById('toggleRecordingBtn');
-    if (btn) {
-        if (enable) {
-            btn.textContent = 'Stop Recording';
-            btn.classList.add('recording');
-        } else {
-            btn.textContent = 'Start Recording';
-            btn.classList.remove('recording');
-        }
-    }
-}
+// Enable or disable microphone recording (R1-Walky style PTT mode) - REMOVED
+// Continuous listening mode always keeps microphone enabled
 
 function sendToAI(prompt) {
     if (typeof PluginMessageHandler !== 'undefined') {
@@ -510,20 +509,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    document.getElementById('toggleRecordingBtn').addEventListener('click', function() {
-        const btn = document.getElementById('toggleRecordingBtn');
-        if (isRecording) {
-            enableRecording(false);
-            btn.textContent = 'Start Recording';
-            btn.classList.remove('recording');
-            console.log('Manually stopped recording');
-        } else {
-            enableRecording(true);
-            btn.textContent = 'Stop Recording';
-            btn.classList.add('recording');
-            console.log('Manually started recording');
-        }
-    });
+    // Toggle recording button removed - continuous listening mode
 });
 
 // Initialize and start listening on page load
