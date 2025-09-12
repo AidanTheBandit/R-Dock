@@ -1,321 +1,638 @@
-// Debug overlay functionality
-let debugLogs = [];
+// Real-time Speech Transcription for Old AOSP Browsers// Debug overlay functionality
+
+// Optimized for limited Android Open Source Project browserslet debugLogs = [];
+
 let originalConsoleLog = console.log;
-let originalConsoleError = console.error;
-let originalConsoleWarn = console.warn;
-let originalConsoleInfo = console.info;
+
+let recognition = null;let originalConsoleError = console.error;
+
+let isListening = false;let originalConsoleWarn = console.warn;
+
+let transcriptBuffer = '';let originalConsoleInfo = console.info;
+
+let isInitialized = false;
 
 function initDebugOverlay() {
-    const debugToggle = document.getElementById('debug-toggle');
-    const debugOverlay = document.getElementById('debug-overlay');
-    const debugClose = document.getElementById('debug-close');
+
+// Initialize speech recognition    const debugToggle = document.getElementById('debug-toggle');
+
+function initSpeechTranscription() {    const debugOverlay = document.getElementById('debug-overlay');
+
+    if (isInitialized) return true;    const debugClose = document.getElementById('debug-close');
+
     const debugContent = document.getElementById('debug-content');
 
+    console.log('Initializing speech transcription for AOSP browser...');
+
     // Override console methods to capture logs
-    console.log = function(...args) {
-        originalConsoleLog.apply(console, args);
+
+    // Check for Web Speech API support    console.log = function(...args) {
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;        originalConsoleLog.apply(console, args);
+
         addDebugLog('log', args.join(' '));
+
+    if (!SpeechRecognition) {    };
+
+        console.error('Web Speech API not supported');
+
+        showTranscriptionStatus('Speech recognition not supported on this browser', 'error');    console.error = function(...args) {
+
+        return false;        originalConsoleError.apply(console, args);
+
+    }        addDebugLog('error', args.join(' '));
+
     };
 
-    console.error = function(...args) {
-        originalConsoleError.apply(console, args);
-        addDebugLog('error', args.join(' '));
-    };
+    try {
 
-    console.warn = function(...args) {
+        recognition = new SpeechRecognition();    console.warn = function(...args) {
+
         originalConsoleWarn.apply(console, args);
-        addDebugLog('warn', args.join(' '));
-    };
 
-    console.info = function(...args) {
-        originalConsoleInfo.apply(console, args);
+        // Configure for old AOSP browsers        addDebugLog('warn', args.join(' '));
+
+        recognition.continuous = false; // Single sessions work better on old browsers    };
+
+        recognition.interimResults = true; // Enable interim results for real-time feel
+
+        recognition.lang = 'en-US';    console.info = function(...args) {
+
+        recognition.maxAlternatives = 1;        originalConsoleInfo.apply(console, args);
+
         addDebugLog('info', args.join(' '));
-    };
 
-    function addDebugLog(type, message) {
-        const timestamp = new Date().toLocaleTimeString();
-        const logEntry = `[${timestamp}] ${message}`;
-        debugLogs.push({ type, message: logEntry });
+        // Event handlers    };
 
-        // Keep only last 50 logs
-        if (debugLogs.length > 50) {
-            debugLogs.shift();
-        }
+        recognition.onstart = function() {
 
-        updateDebugDisplay();
-    }
+            isListening = true;    function addDebugLog(type, message) {
 
-    function updateDebugDisplay() {
-        debugContent.innerHTML = debugLogs.map(log => 
-            `<div class="debug-log ${log.type}">${log.message}</div>`
-        ).join('');
+            showTranscriptionStatus('Listening...', 'listening');        const timestamp = new Date().toLocaleTimeString();
+
+            console.log('Speech recognition started');        const logEntry = `[${timestamp}] ${message}`;
+
+        };        debugLogs.push({ type, message: logEntry });
+
+
+
+        recognition.onend = function() {        // Keep only last 50 logs
+
+            isListening = false;        if (debugLogs.length > 50) {
+
+            showTranscriptionStatus('Ready', 'ready');            debugLogs.shift();
+
+            console.log('Speech recognition ended');        }
+
+
+
+            // Auto-restart for continuous listening on old browsers        updateDebugDisplay();
+
+            setTimeout(() => {    }
+
+                if (!isListening) {
+
+                    startTranscription();    function updateDebugDisplay() {
+
+                }        debugContent.innerHTML = debugLogs.map(log => 
+
+            }, 500);            `<div class="debug-log ${log.type}">${log.message}</div>`
+
+        };        ).join('');
+
         debugContent.scrollTop = debugContent.scrollHeight;
-    }
 
-    // Toggle debug overlay
+        recognition.onresult = function(event) {    }
+
+            let finalTranscript = '';
+
+            let interimTranscript = '';    // Toggle debug overlay
+
     debugToggle.addEventListener('click', function() {
-        debugOverlay.style.display = debugOverlay.style.display === 'none' ? 'block' : 'none';
-    });
 
-    // Close debug overlay
-    debugClose.addEventListener('click', function() {
-        debugOverlay.style.display = 'none';
-    });
+            // Process all results        debugOverlay.style.display = debugOverlay.style.display === 'none' ? 'block' : 'none';
 
-    // Add initial log
+            for (let i = event.resultIndex; i < event.results.length; i++) {    });
+
+                const transcript = event.results[i][0].transcript;
+
+                if (event.results[i].isFinal) {    // Close debug overlay
+
+                    finalTranscript += transcript;    debugClose.addEventListener('click', function() {
+
+                } else {        debugOverlay.style.display = 'none';
+
+                    interimTranscript += transcript;    });
+
+                }
+
+            }    // Add initial log
+
     addDebugLog('info', 'Debug overlay initialized');
-}
 
-// Voice Assistant Script for R-Dock
-// Based on R1-Walky microphone access patterns
-// Continuous listening mode - no PTT required
+            // Update transcript display}
 
-let recognition = null;
-let isListening = false;
+            if (finalTranscript) {
+
+                transcriptBuffer += finalTranscript;// Voice Assistant Script for R-Dock
+
+                updateTranscriptDisplay(transcriptBuffer, '');// Based on R1-Walky microphone access patterns
+
+            } else if (interimTranscript) {// Continuous listening mode - no PTT required
+
+                updateTranscriptDisplay(transcriptBuffer, interimTranscript);
+
+            }let recognition = null;
+
+        };let isListening = false;
+
 let lastTranscript = '';
-let permissionGranted = false;
-let audioContext = null;
-let mediaStream = null;
+
+        recognition.onerror = function(event) {let permissionGranted = false;
+
+            console.error('Speech recognition error:', event.error);let audioContext = null;
+
+            isListening = false;let mediaStream = null;
+
 let scriptProcessor = null;
-let isRecording = true; // Always recording in continuous mode
-let wakeWordDetected = false;
+
+            let errorMessage = 'Error: ' + event.error;let isRecording = true; // Always recording in continuous mode
+
+            let shouldRetry = true;let wakeWordDetected = false;
+
 let lastWakeWordTime = 0;
 
-// Request microphone permission and get audio stream (based on R1-Walky approach)
-async function requestMicrophonePermission() {
-    try {
-        console.log('Requesting microphone permission...');
-        console.log('User agent:', navigator.userAgent);
+            switch(event.error) {
 
-        // Check if we already have permission
-        if (permissionGranted && mediaStream) {
-            console.log('Microphone already granted');
-            return true;
-        }
+                case 'not-allowed':// Request microphone permission and get audio stream (based on R1-Walky approach)
 
-        // Enhanced Android WebView detection for R1 device
-        const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
-                                /Android.*wv/.test(navigator.userAgent) ||
-                                (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
+                    errorMessage = 'Microphone permission denied';async function requestMicrophonePermission() {
 
-        console.log('Android WebView detected:', isAndroidWebView);
+                    shouldRetry = false;    try {
 
-        // R1-optimized audio constraints
-        const constraints = {
-            audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: false,
+                    break;        console.log('Requesting microphone permission...');
+
+                case 'no-speech':        console.log('User agent:', navigator.userAgent);
+
+                    errorMessage = 'No speech detected';
+
+                    break;        // Check if we already have permission
+
+                case 'audio-capture':        if (permissionGranted && mediaStream) {
+
+                    errorMessage = 'Audio capture failed';            console.log('Microphone already granted');
+
+                    break;            return true;
+
+                case 'network':        }
+
+                    errorMessage = 'Network error';
+
+                    break;        // Enhanced Android WebView detection for R1 device
+
+                default:        const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+
+                    errorMessage = 'Recognition error: ' + event.error;                                /Android.*wv/.test(navigator.userAgent) ||
+
+            }                                (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
+
+
+
+            showTranscriptionStatus(errorMessage, shouldRetry ? 'error' : 'stopped');        console.log('Android WebView detected:', isAndroidWebView);
+
+
+
+            if (shouldRetry) {        // R1-optimized audio constraints
+
+                setTimeout(() => {        const constraints = {
+
+                    startTranscription();            audio: {
+
+                }, 2000);                echoCancellation: true,
+
+            }                noiseSuppression: true,
+
+        };                autoGainControl: false,
+
                 // Lower sample rate for R1 compatibility
-                sampleRate: isAndroidWebView ? 16000 : 44100,
-                channelCount: 1
-            }
+
+        isInitialized = true;                sampleRate: isAndroidWebView ? 16000 : 44100,
+
+        console.log('Speech transcription initialized successfully');                channelCount: 1
+
+        return true;            }
+
         };
 
-        // For R1/Android WebView, use minimal constraints first
-        if (isAndroidWebView) {
-            console.log('Using R1-optimized audio constraints');
-            constraints.audio = {
-                echoCancellation: false,  // Disable for better R1 compatibility
-                noiseSuppression: false,  // Disable for better R1 compatibility  
-                autoGainControl: false,
-                sampleRate: 16000,        // Lower sample rate
-                channelCount: 1,
-                // Add latency hint for real-time processing
-                latency: 0.1
-            };
-        }
+    } catch (error) {
 
-        console.log('Using audio constraints:', constraints);
+        console.error('Failed to initialize speech recognition:', error);        // For R1/Android WebView, use minimal constraints first
+
+        showTranscriptionStatus('Failed to initialize speech recognition', 'error');        if (isAndroidWebView) {
+
+        return false;            console.log('Using R1-optimized audio constraints');
+
+    }            constraints.audio = {
+
+}                echoCancellation: false,  // Disable for better R1 compatibility
+
+                noiseSuppression: false,  // Disable for better R1 compatibility  
+
+// Start transcription                autoGainControl: false,
+
+function startTranscription() {                sampleRate: 16000,        // Lower sample rate
+
+    if (!recognition) {                channelCount: 1,
+
+        if (!initSpeechTranscription()) return;                // Add latency hint for real-time processing
+
+    }                latency: 0.1
+
+            };
+
+    if (isListening) {        }
+
+        console.log('Already listening');
+
+        return;        console.log('Using audio constraints:', constraints);
+
+    }
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
 
-        mediaStream = stream;
-        permissionGranted = true;
+    try {
 
-        // Log audio track information
-        const audioTracks = stream.getAudioTracks();
-        console.log('Audio tracks:', audioTracks.length);
-        audioTracks.forEach((track, index) => {
-            console.log(`Track ${index}:`, track.label, track.enabled, track.readyState);
-        });
+        recognition.start();        mediaStream = stream;
 
-        // Enable audio tracks immediately for continuous listening (no PTT mode)
-        stream.getAudioTracks().forEach(track => {
-            track.enabled = true;
-            console.log(`Enabled audio track for continuous listening: ${track.label} enabled=${track.enabled}, readyState=${track.readyState}`);
-        });
-
-        updateStatus('Microphone ready - continuously listening for wake words', 'listening');
-        console.log('Microphone permission granted - continuous listening mode enabled');
-
-        // Initialize audio processing immediately
-        await initAudioProcessing();
-
-        return true;
+        console.log('Started speech transcription');        permissionGranted = true;
 
     } catch (error) {
-        console.error('Permission request failed:', error);
-        console.error('Error name:', error.name);
-        console.error('Error message:', error.message);
 
-        let errorMessage = 'Microphone access required.';
-        if (error.name === 'NotAllowedError') {
-            errorMessage = 'Microphone permission denied. Please allow access.';
-        } else if (error.name === 'NotFoundError') {
-            errorMessage = 'No microphone found.';
-        } else if (error.name === 'NotReadableError') {
-            errorMessage = 'Microphone is already in use.';
-        } else if (error.name === 'OverconstrainedError') {
-            errorMessage = 'Microphone constraints not supported. Trying fallback...';
-            // Try fallback without mandatory constraints
-            return await requestMicrophonePermissionFallback();
-        }
+        console.error('Failed to start transcription:', error);        // Log audio track information
 
-        updateStatus(errorMessage, 'stopped');
+        showTranscriptionStatus('Failed to start: ' + error.message, 'error');        const audioTracks = stream.getAudioTracks();
 
-        // Try to request permission again after a delay
-        setTimeout(() => {
-            if (!permissionGranted) {
-                requestMicrophonePermission();
-            }
-        }, 3000);
+        console.log('Audio tracks:', audioTracks.length);
 
-        return false;
+        // Try to reinitialize on error        audioTracks.forEach((track, index) => {
+
+        setTimeout(() => {            console.log(`Track ${index}:`, track.label, track.enabled, track.readyState);
+
+            isInitialized = false;        });
+
+            initSpeechTranscription();
+
+        }, 1000);        // Enable audio tracks immediately for continuous listening (no PTT mode)
+
+    }        stream.getAudioTracks().forEach(track => {
+
+}            track.enabled = true;
+
+            console.log(`Enabled audio track for continuous listening: ${track.label} enabled=${track.enabled}, readyState=${track.readyState}`);
+
+// Stop transcription        });
+
+function stopTranscription() {
+
+    if (recognition && isListening) {        updateStatus('Microphone ready - continuously listening for wake words', 'listening');
+
+        try {        console.log('Microphone permission granted - continuous listening mode enabled');
+
+            recognition.stop();
+
+            console.log('Stopped speech transcription');        // Initialize audio processing immediately
+
+        } catch (error) {        await initAudioProcessing();
+
+            console.error('Error stopping transcription:', error);
+
+        }        return true;
+
     }
+
+}    } catch (error) {
+
+        console.error('Permission request failed:', error);
+
+// Clear transcript        console.error('Error name:', error.name);
+
+function clearTranscript() {        console.error('Error message:', error.message);
+
+    transcriptBuffer = '';
+
+    updateTranscriptDisplay('', '');        let errorMessage = 'Microphone access required.';
+
+    showTranscriptionStatus('Transcript cleared', 'ready');        if (error.name === 'NotAllowedError') {
+
+}            errorMessage = 'Microphone permission denied. Please allow access.';
+
+        } else if (error.name === 'NotFoundError') {
+
+// Update transcript display            errorMessage = 'No microphone found.';
+
+function updateTranscriptDisplay(finalText, interimText) {        } else if (error.name === 'NotReadableError') {
+
+    const transcriptElement = document.getElementById('transcript');            errorMessage = 'Microphone is already in use.';
+
+    if (transcriptElement) {        } else if (error.name === 'OverconstrainedError') {
+
+        transcriptElement.innerHTML = `            errorMessage = 'Microphone constraints not supported. Trying fallback...';
+
+            <div class="final-transcript">${finalText}</div>            // Try fallback without mandatory constraints
+
+            <div class="interim-transcript">${interimText}</div>            return await requestMicrophonePermissionFallback();
+
+        `;        }
+
+    }
+
+}        updateStatus(errorMessage, 'stopped');
+
+
+
+// Show status        // Try to request permission again after a delay
+
+function showTranscriptionStatus(message, type) {        setTimeout(() => {
+
+    const statusElement = document.getElementById('transcription-status');            if (!permissionGranted) {
+
+    if (statusElement) {                requestMicrophonePermission();
+
+        statusElement.textContent = message;            }
+
+        statusElement.className = 'status-' + type;        }, 3000);
+
+    }
+
+    console.log('Status:', message);        return false;
+
+}    }
+
 }
 
-// Fallback microphone request without mandatory constraints (R1-optimized)
-async function requestMicrophonePermissionFallback() {
-    try {
+// Request microphone permission
+
+async function requestMicrophonePermission() {// Fallback microphone request without mandatory constraints (R1-optimized)
+
+    try {async function requestMicrophonePermissionFallback() {
+
+        showTranscriptionStatus('Requesting microphone permission...', 'connecting');    try {
+
         console.log('Trying fallback microphone request...');
 
-        // Ultra-minimal constraints for R1 device
-        const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true  // Simplest possible constraint for maximum compatibility
-        });
+        // Simple constraints for old AOSP browsers
 
-        mediaStream = stream;
-        permissionGranted = true;
+        const constraints = {        // Ultra-minimal constraints for R1 device
 
-        stream.getAudioTracks().forEach(track => {
+            audio: {        const stream = await navigator.mediaDevices.getUserMedia({
+
+                echoCancellation: false,            audio: true  // Simplest possible constraint for maximum compatibility
+
+                noiseSuppression: false,        });
+
+                autoGainControl: false,
+
+                sampleRate: 16000,        mediaStream = stream;
+
+                channelCount: 1        permissionGranted = true;
+
+            }
+
+        };        stream.getAudioTracks().forEach(track => {
+
             track.enabled = true; // Always enabled for continuous listening
-            console.log('Fallback audio track settings:', {
-                label: track.label,
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);            console.log('Fallback audio track settings:', {
+
+        console.log('Microphone permission granted');                label: track.label,
+
                 enabled: track.enabled,
-                readyState: track.readyState,
-                kind: track.kind,
+
+        // Clean up the stream since we don't need it for speech recognition                readyState: track.readyState,
+
+        stream.getTracks().forEach(track => track.stop());                kind: track.kind,
+
                 muted: track.muted
-            });
-        });
 
-        updateStatus('Microphone ready (R1 fallback) - continuously listening', 'listening');
-        console.log('Microphone permission granted (R1 fallback) - continuous mode');
+        return true;            });
 
-        // Initialize audio processing immediately
+    } catch (error) {        });
+
+        console.error('Microphone permission failed:', error);
+
+        showTranscriptionStatus('Microphone access failed: ' + error.message, 'error');        updateStatus('Microphone ready (R1 fallback) - continuously listening', 'listening');
+
+        return false;        console.log('Microphone permission granted (R1 fallback) - continuous mode');
+
+    }
+
+}        // Initialize audio processing immediately
+
         await initAudioProcessing();
 
-        return true;
+// Create basic UI for transcription
 
-    } catch (fallbackError) {
+function createTranscriptionUI() {        return true;
+
+    // Check if elements already exist
+
+    if (document.getElementById('transcription-container')) return;    } catch (fallbackError) {
+
         console.error('R1 fallback permission request also failed:', fallbackError);
-        console.error('Fallback error details:', {
-            name: fallbackError.name,
-            message: fallbackError.message,
-            constraint: fallbackError.constraint
-        });
-        updateStatus('All microphone access attempts failed for R1', 'stopped');
-        return false;
-    }
-}
 
-// Initialize speech recognition (fallback for browsers that support it)
+    const container = document.createElement('div');        console.error('Fallback error details:', {
+
+    container.id = 'transcription-container';            name: fallbackError.name,
+
+    container.innerHTML = `            message: fallbackError.message,
+
+        <div id="transcription-status" class="status-ready">Initializing...</div>            constraint: fallbackError.constraint
+
+        <div id="transcript" class="transcript-display"></div>        });
+
+        <div class="controls">        updateStatus('All microphone access attempts failed for R1', 'stopped');
+
+            <button id="start-btn">Start</button>        return false;
+
+            <button id="stop-btn">Stop</button>    }
+
+            <button id="clear-btn">Clear</button>}
+
+        </div>
+
+    `;// Initialize speech recognition (fallback for browsers that support it)
+
 function initSpeechRecognition() {
-    console.log('=== R1 Speech Recognition Initialization ===');
-    console.log('webkitSpeechRecognition available:', typeof window.webkitSpeechRecognition);
-    console.log('SpeechRecognition available:', typeof window.SpeechRecognition);
-    console.log('User agent:', navigator.userAgent);
 
-    // Enhanced Android WebView detection for R1 device
-    const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
-                            /Android.*wv/.test(navigator.userAgent) ||
-                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
+    // Add some basic styles    console.log('=== R1 Speech Recognition Initialization ===');
 
-    console.log('Android WebView detected:', isAndroidWebView);
+    const style = document.createElement('style');    console.log('webkitSpeechRecognition available:', typeof window.webkitSpeechRecognition);
 
-    // Check for speech recognition API availability
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-        console.log('R1: Speech recognition API not available');
-        updateStatus('R1: Speech recognition not supported - using audio only', 'stopped');
-        return false;
-    }
+    style.textContent = `    console.log('SpeechRecognition available:', typeof window.SpeechRecognition);
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
-    // Test if we can actually create a recognition object
-    try {
-        console.log('R1: Attempting to create SpeechRecognition object...');
-        recognition = new SpeechRecognition();
-        console.log('R1: SpeechRecognition object created successfully');
-    } catch (createError) {
-        console.error('R1: Failed to create SpeechRecognition object:', createError);
-        updateStatus('R1: Speech recognition unavailable - ' + createError.message, 'stopped');
-        return false;
-    }
+        #transcription-container {    console.log('User agent:', navigator.userAgent);
 
-    // Test if the recognition object has required methods
-    if (!recognition.start || !recognition.stop) {
-        console.error('R1: SpeechRecognition object missing required methods');
-        updateStatus('R1: Speech recognition object invalid', 'stopped');
-        recognition = null;
-        return false;
-    }
+            font-family: Arial, sans-serif;
 
-    // R1/Android WebView optimized settings
-    try {
-        if (isAndroidWebView) {
-            console.log('R1: Configuring for R1/Android WebView...');
-            recognition.continuous = false; // Single recognition sessions work better on R1
-            recognition.interimResults = false; // Disable interim results for stability
-            recognition.maxAlternatives = 1;
-            
+            max-width: 600px;    // Enhanced Android WebView detection for R1 device
+
+            margin: 20px auto;    const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+
+            padding: 20px;                            /Android.*wv/.test(navigator.userAgent) ||
+
+            border: 1px solid #ccc;                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
+
+            border-radius: 8px;
+
+        }    console.log('Android WebView detected:', isAndroidWebView);
+
+        #transcription-status {
+
+            padding: 10px;    // Check for speech recognition API availability
+
+            margin-bottom: 10px;    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+
+            border-radius: 4px;        console.log('R1: Speech recognition API not available');
+
+            text-align: center;        updateStatus('R1: Speech recognition not supported - using audio only', 'stopped');
+
+        }        return false;
+
+        .status-ready { background-color: #e8f5e8; color: #2e7d32; }    }
+
+        .status-listening { background-color: #e3f2fd; color: #1565c0; }
+
+        .status-error { background-color: #ffebee; color: #c62828; }    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        .status-connecting { background-color: #fff3e0; color: #ef6c00; }    
+
+        .status-stopped { background-color: #f5f5f5; color: #616161; }    // Test if we can actually create a recognition object
+
+        #transcript {    try {
+
+            min-height: 100px;        console.log('R1: Attempting to create SpeechRecognition object...');
+
+            padding: 10px;        recognition = new SpeechRecognition();
+
+            border: 1px solid #ddd;        console.log('R1: SpeechRecognition object created successfully');
+
+            border-radius: 4px;    } catch (createError) {
+
+            margin-bottom: 10px;        console.error('R1: Failed to create SpeechRecognition object:', createError);
+
+            background-color: #fafafa;        updateStatus('R1: Speech recognition unavailable - ' + createError.message, 'stopped');
+
+        }        return false;
+
+        .final-transcript { color: #000; }    }
+
+        .interim-transcript { color: #666; font-style: italic; }
+
+        .controls {    // Test if the recognition object has required methods
+
+            display: flex;    if (!recognition.start || !recognition.stop) {
+
+            gap: 10px;        console.error('R1: SpeechRecognition object missing required methods');
+
+            justify-content: center;        updateStatus('R1: Speech recognition object invalid', 'stopped');
+
+        }        recognition = null;
+
+        .controls button {        return false;
+
+            padding: 8px 16px;    }
+
+            border: 1px solid #ccc;
+
+            border-radius: 4px;    // R1/Android WebView optimized settings
+
+            background-color: #f5f5f5;    try {
+
+            cursor: pointer;        if (isAndroidWebView) {
+
+        }            console.log('R1: Configuring for R1/Android WebView...');
+
+        .controls button:hover {            recognition.continuous = false; // Single recognition sessions work better on R1
+
+            background-color: #e0e0e0;            recognition.interimResults = false; // Disable interim results for stability
+
+        }            recognition.maxAlternatives = 1;
+
+    `;            
+
             // Set language explicitly for R1
-            recognition.lang = 'en-US';
-            
+
+    document.head.appendChild(style);            recognition.lang = 'en-US';
+
+    document.body.appendChild(container);            
+
             console.log('R1: Applied Android WebView optimizations');
-        } else {
-            recognition.continuous = true;
-            recognition.interimResults = true;
-            recognition.lang = 'en-US';
+
+    // Add event listeners        } else {
+
+    document.getElementById('start-btn').addEventListener('click', startTranscription);            recognition.continuous = true;
+
+    document.getElementById('stop-btn').addEventListener('click', stopTranscription);            recognition.interimResults = true;
+
+    document.getElementById('clear-btn').addEventListener('click', clearTranscript);            recognition.lang = 'en-US';
+
+}        }
+
+
+
+// Initialize on page load        // Test setting properties worked
+
+document.addEventListener('DOMContentLoaded', async function() {        console.log('R1: Recognition configured with:', {
+
+    console.log('Page loaded, initializing speech transcription...');            continuous: recognition.continuous,
+
+            interimResults: recognition.interimResults,
+
+    // Create UI elements if they don't exist            lang: recognition.lang,
+
+    createTranscriptionUI();            maxAlternatives: recognition.maxAlternatives
+
+        });
+
+    // Request microphone permission first
+
+    const hasPermission = await requestMicrophonePermission();    } catch (configError) {
+
+        console.error('R1: Failed to configure speech recognition:', configError);
+
+    if (hasPermission) {        updateStatus('R1: Speech configuration failed - ' + configError.message, 'stopped');
+
+        // Initialize speech recognition        recognition = null;
+
+        if (initSpeechTranscription()) {        return false;
+
+            showTranscriptionStatus('Ready to start transcription', 'ready');    }
+
         }
 
-        // Test setting properties worked
-        console.log('R1: Recognition configured with:', {
-            continuous: recognition.continuous,
-            interimResults: recognition.interimResults,
-            lang: recognition.lang,
-            maxAlternatives: recognition.maxAlternatives
-        });
+    } else {    recognition.onstart = function() {
 
-    } catch (configError) {
-        console.error('R1: Failed to configure speech recognition:', configError);
-        updateStatus('R1: Speech configuration failed - ' + configError.message, 'stopped');
-        recognition = null;
-        return false;
-    }
+        showTranscriptionStatus('Microphone permission required', 'error');        isListening = true;
 
-    recognition.onstart = function() {
-        isListening = true;
-        updateStatus('Listening...', 'listening');
-        console.log('Speech recognition started');
+    }        updateStatus('Listening...', 'listening');
+
+});        console.log('Speech recognition started');
+
     };
 
-    recognition.onend = function() {
-        isListening = false;
-        console.log('Speech recognition ended');
+// Export functions for external use
 
-        // R1-optimized restart logic
-        if (isAndroidWebView) {
+window.SpeechTranscription = {    recognition.onend = function() {
+
+    init: initSpeechTranscription,        isListening = false;
+
+    start: startTranscription,        console.log('Speech recognition ended');
+
+    stop: stopTranscription,
+
+    clear: clearTranscript        // R1-optimized restart logic
+
+};        if (isAndroidWebView) {
             updateStatus('Recognition session ended - restarting...', 'connecting');
             
             // For R1/Android WebView, use longer restart delay and check permissions
