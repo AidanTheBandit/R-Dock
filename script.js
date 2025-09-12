@@ -223,18 +223,17 @@ function initSpeechRecognition() {
         isListening = false;
         console.log('Speech recognition ended');
 
-        // In continuous listening mode, don't auto-restart immediately
-        // Let voice activity detection handle when to restart
-        updateStatus('Ready for wake words...', 'listening');
+        // In continuous listening mode, restart immediately
+        updateStatus('Restarting recognition...', 'connecting');
 
-        // Only restart if we have permission and are in continuous mode
+        // Restart speech recognition immediately for continuous listening
         if (permissionGranted && isRecording) {
-            // Small delay before being ready for next wake word
             setTimeout(() => {
                 if (!isListening && permissionGranted) {
-                    console.log('Ready for next wake word detection');
+                    console.log('Restarting speech recognition for continuous listening');
+                    startListening();
                 }
-            }, 500);
+            }, 100); // Very short delay
         }
     };
 
@@ -364,18 +363,17 @@ async function initAudioProcessing() {
             const currentTime = Date.now();
 
             if (rms > voiceThreshold) {
-                // Voice activity detected
-                if (!wakeWordDetected && (currentTime - lastWakeWordTime) > 2000) { // Prevent rapid retriggering
-                    console.log('Voice activity detected, checking for wake words (RMS:', rms.toFixed(4), ')');
-
-                    // Start speech recognition to detect wake words
-                    if (recognition && !isListening) {
-                        try {
+                // Voice activity detected - ensure speech recognition is running
+                if (!isListening && recognition) {
+                    console.log('Voice activity detected, ensuring speech recognition is active (RMS:', rms.toFixed(4), ')');
+                    try {
+                        // Start speech recognition if it's not already running
+                        if (!isListening) {
                             recognition.start();
                             console.log('Started speech recognition for wake word detection');
-                        } catch (error) {
-                            console.error('Failed to start recognition on voice activity:', error);
                         }
+                    } catch (error) {
+                        console.error('Failed to start recognition on voice activity:', error);
                     }
                 }
             }
@@ -525,7 +523,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         // Initialize audio processing for voice activity detection
         await initAudioProcessing();
 
-        // Start listening
+        // Start speech recognition immediately for continuous listening
         startListening();
     }
 });
