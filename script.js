@@ -267,18 +267,21 @@ if (typeof window !== 'undefined') {
 }
 
 // Event listeners
-document.getElementById('requestPermBtn').addEventListener('click', async function() {
-    updateStatus('Requesting microphone permission...', 'connecting');
-    const granted = await requestMicrophonePermission();
-    if (granted && !isListening) {
-        startListening();
-    }
-});
+document.addEventListener('DOMContentLoaded', function() {
+    // Attach event listeners after DOM is ready
+    document.getElementById('requestPermBtn').addEventListener('click', async function() {
+        updateStatus('Requesting microphone permission...', 'connecting');
+        const granted = await requestMicrophonePermission();
+        if (granted && !isListening) {
+            startListening();
+        }
+    });
 
-document.getElementById('clearBtn').addEventListener('click', function() {
-    document.getElementById('transcript').textContent = 'Speech will appear here...';
-    document.getElementById('response').textContent = 'AI responses will appear here...';
-    lastTranscript = '';
+    document.getElementById('clearBtn').addEventListener('click', function() {
+        document.getElementById('transcript').textContent = 'Speech will appear here...';
+        document.getElementById('response').textContent = 'AI responses will appear here...';
+        lastTranscript = '';
+    });
 });
 
 // Initialize and start listening on page load
