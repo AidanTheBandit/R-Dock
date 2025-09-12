@@ -19,13 +19,25 @@ This web app creates a voice-activated assistant for the R1 device that:
 - **Fallback Mode**: Works in regular browsers for testing
 - **Compact UI**: Fits within 240x282px R1 screen constraints
 
+## Android WebView Compatibility
+
+This app is specifically designed for Android WebView on AOSP and includes:
+
+- **Automatic Permission Handling**: Requests microphone access on startup
+- **Android WebView Detection**: Optimizes for Android WebView environment
+- **Manual Permission Request**: "Request Microphone" button for manual permission granting
+- **Robust Error Recovery**: Handles permission denials and WebView-specific issues
+- **Optimized Audio Settings**: Lower sample rate and mono channel for better performance
+
 ## Usage
 
-1. Open `index.html` in the R1 device browser or a compatible browser
-2. The app automatically starts listening (no manual start required)
-3. Say "hey rabbit" or "R1" followed by your question/command
-4. The app will send your prompt to the AI and display/speak the response
-5. Use "Clear" to reset the display if needed
+1. Open `index.html` in Android WebView
+2. The app automatically requests microphone permission
+3. If permission is denied, click "Request Microphone" to try again
+4. Once permission is granted, the app starts listening automatically
+5. Say "hey rabbit" or "R1" followed by your question/command
+6. The app will send your prompt to the AI and display/speak the response
+7. Use "Clear" to reset the display if needed
 
 ## Technical Details
 
