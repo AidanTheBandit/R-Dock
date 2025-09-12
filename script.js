@@ -321,21 +321,21 @@ async function initAudioProcessing() {
             const inputBuffer = event.inputBuffer;
             const inputData = inputBuffer.getChannelData(0);
 
-            // Simple voice activity detection
+            // Simple voice activity detection (R1-Walky style)
             let rms = 0;
             for (let i = 0; i < inputData.length; i++) {
                 rms += inputData[i] * inputData[i];
             }
             rms = Math.sqrt(rms / inputData.length);
 
-            // Log RMS values occasionally for debugging
+            // Log RMS values occasionally for debugging (R1-Walky style)
             if (Math.random() < 0.01) { // Log ~1% of the time
-                console.log('RMS level:', rms.toFixed(4));
+                console.log('RMS level:', rms.toFixed(4), 'isRecording:', isRecording);
             }
 
             // If we detect voice activity, enable speech recognition
             if (rms > 0.01 && recognition && !isListening) {
-                console.log('Voice activity detected, starting speech recognition');
+                console.log('Voice activity detected, starting speech recognition (RMS:', rms.toFixed(4), ')');
                 recognition.start();
             }
         };
@@ -430,22 +430,38 @@ function updateStatus(message, className) {
     statusEl.className = 'status ' + className;
 }
 
-// Handle AI responses
-if (typeof window !== 'undefined') {
-    window.onPluginMessage = function(data) {
-        console.log('Received plugin message:', data);
+// Test microphone access function
+async function testMicrophoneAccess() {
+    try {
+        console.log('Testing microphone access with R1-Walky constraints...');
 
-        if (data.data) {
-            try {
-                const parsedData = JSON.parse(data.data);
-                document.getElementById('response').textContent = 'AI: ' + JSON.stringify(parsedData);
-            } catch (e) {
-                document.getElementById('response').textContent = 'AI: ' + data.data;
+        // Use the same constraints as R1-Walky
+        const testStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: false,
+                sampleRate: 44100,
+                channelCount: 1
             }
-        } else {
-            document.getElementById('response').textContent = 'AI: ' + data.message;
-        }
-    };
+        });
+
+        console.log('Test microphone access successful');
+        console.log('Test stream tracks:', testStream.getAudioTracks().length);
+
+        // Stop the test stream immediately
+        testStream.getTracks().forEach(track => track.stop());
+
+        return true;
+    } catch (error) {
+        console.error('Test microphone access failed:', error);
+        console.error('Error details:', {
+            name: error.name,
+            message: error.message,
+            stack: error.stack
+        });
+        return false;
+    }
 }
 
 // Event listeners
@@ -462,10 +478,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    document.getElementById('clearBtn').addEventListener('click', function() {
-        document.getElementById('transcript').textContent = 'Speech will appear here...';
-        document.getElementById('response').textContent = 'AI responses will appear here...';
-        lastTranscript = '';
+    document.getElementById('testMicBtn').addEventListener('click', async function() {
+        console.log('Test Mic button clicked');
+        updateStatus('Testing microphone...', 'connecting');
+
+        // Test microphone access
+        const testResult = await testMicrophoneAccess();
+        if (testResult) {
+            updateStatus('Microphone test successful!', 'listening');
+        } else {
+            updateStatus('Microphone test failed', 'stopped');
+        }
     });
 });
 

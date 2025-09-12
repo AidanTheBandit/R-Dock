@@ -151,3 +151,41 @@ button {
     cursor: pointer;
     z-index: 10001;
 }
+
+.test-mic-btn {
+    background: #FF9800;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    margin: 5px;
+}
+
+.test-mic-btn:hover {
+    background: #F57C00;
+}
+
+.test-mic-btn:active {
+    background: #E65100;
+}
+
+.clear-btn {
+    background: #2196F3;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    margin: 5px;
+}
+
+.clear-btn:hover {
+    background: #1976D2;
+}
+
+.clear-btn:active {
+    background: #0D47A1;
+}
