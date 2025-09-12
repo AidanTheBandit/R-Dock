@@ -188,7 +188,7 @@ async function requestMicrophonePermission() {
 // Fallback microphone request without mandatory constraints (R1-optimized)
 async function requestMicrophonePermissionFallback() {
     try {
-        console.log('Trying R1-optimized fallback microphone request...');
+        console.log('Trying fallback microphone request...');
 
         // Ultra-minimal constraints for R1 device
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -488,7 +488,7 @@ async function initAudioProcessing() {
             audioContext = new (window.AudioContext || window.webkitAudioContext)({
                 sampleRate: 16000 // R1-optimized sample rate
             });
-            console.log('Created R1-optimized audio context with sample rate:', audioContext.sampleRate);
+            console.log('Created audio context with sample rate:', audioContext.sampleRate);
         }
 
         if (audioContext.state === 'suspended') {
@@ -551,7 +551,7 @@ async function initAudioProcessing() {
 
         // R1 audio processing initialized - continuous recording always enabled
         isRecording = true;
-        console.log('R1 audio processing initialized - continuous recording enabled');
+        console.log('Audio processing initialized - continuous recording enabled');
 
         // If speech recognition is not available, set up wake word detection via audio analysis
         if (!recognition) {
@@ -716,11 +716,11 @@ function startRecognition() {
     if (!recognition) {
         console.log('No recognition object, attempting to initialize...');
         if (!initSpeechRecognition()) {
-            console.error('R1: Speech recognition initialization failed');
-            updateStatus('R1: Speech recognition not supported on this device', 'stopped');
+            console.error('Speech recognition initialization failed');
+            updateStatus('Speech recognition not supported on this device', 'stopped');
             
             // Fallback to audio-only mode
-            console.log('R1: Falling back to audio-only wake word detection');
+            console.log('Falling back to audio-only wake word detection');
             setupR1AudioWakeWordDetection();
             return;
         }
@@ -728,20 +728,20 @@ function startRecognition() {
 
     // Check if already listening to avoid InvalidStateError
     if (isListening) {
-        console.log('R1: Speech recognition already active, skipping start');
+        console.log('Speech recognition already active, skipping start');
         return;
     }
 
     // Validate recognition object state
     if (!recognition) {
-        console.error('R1: Recognition object is null after initialization');
-        updateStatus('R1: Speech recognition object invalid', 'stopped');
+        console.error('Recognition object is null after initialization');
+        updateStatus('Speech recognition object invalid', 'stopped');
         return;
     }
 
     try {
-        console.log('R1: Attempting to start speech recognition...');
-        console.log('R1: Recognition state before start:', {
+        console.log('Attempting to start speech recognition...');
+        console.log('Recognition state before start:', {
             continuous: recognition.continuous,
             interimResults: recognition.interimResults,
             lang: recognition.lang
@@ -751,9 +751,9 @@ function startRecognition() {
         setTimeout(() => {
             try {
                 recognition.start();
-                console.log('R1: Speech recognition start command sent');
+                console.log('Speech recognition start command sent');
             } catch (startError) {
-                console.error('R1: Failed to execute recognition.start():', startError);
+                console.error('Failed to execute recognition.start():', startError);
                 handleR1SpeechRecognitionError(startError);
             }
         }, 100);
@@ -764,16 +764,16 @@ function startRecognition() {
     }
 }
 
-// Enhanced R1-specific error handler
+// Enhanced error handler
 function handleR1SpeechRecognitionError(error) {
-    console.error('R1 Speech Recognition Error Details:', {
+    console.error('Speech Recognition Error Details:', {
         name: error.name,
         message: error.message,
         code: error.code,
         stack: error.stack
     });
 
-    let errorMessage = 'R1 Speech Error: ';
+    let errorMessage = 'Speech Error: ';
     let retryDelay = 3000;
     let shouldRetry = true;
 
@@ -786,7 +786,7 @@ function handleR1SpeechRecognitionError(error) {
                 try {
                     recognition.stop();
                 } catch (stopError) {
-                    console.log('R1: Could not stop recognition:', stopError.message);
+                    console.log('Could not stop recognition:', stopError.message);
                 }
             }
             break;
@@ -810,15 +810,15 @@ function handleR1SpeechRecognitionError(error) {
     updateStatus(errorMessage, shouldRetry ? 'connecting' : 'stopped');
 
     if (shouldRetry) {
-        console.log(`R1: Retrying speech recognition in ${retryDelay}ms...`);
+        console.log(`Retrying speech recognition in ${retryDelay}ms...`);
         setTimeout(() => {
             if (!isListening && permissionGranted) {
-                console.log('R1: Attempting speech recognition retry...');
+                console.log('Attempting speech recognition retry...');
                 startListening();
             }
         }, retryDelay);
     } else {
-        console.log('R1: Speech recognition failed permanently, switching to audio-only mode');
+        console.log('Speech recognition failed permanently, switching to audio-only mode');
         setupR1AudioWakeWordDetection();
     }
 }
@@ -1016,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     let permissionGranted = false;
     
     // Strategy 1: Try normal permission request
-    console.log('=== Attempting R1 Microphone Access ===');
+    console.log('=== Attempting Microphone Access ===');
     permissionGranted = await requestMicrophonePermission();
     
     // Strategy 2: If that fails and we're on R1, try ultra-minimal approach
@@ -1044,14 +1044,14 @@ document.addEventListener('DOMContentLoaded', async function() {
 
         // Start speech recognition immediately for continuous listening
         if (speechInitialized) {
-            console.log('Starting R1 speech recognition...');
+            console.log('Starting speech recognition...');
             startListening();
         } else {
             console.log('Speech recognition not available on R1 - using audio processing only');
-            updateStatus('R1 audio processing active - speech recognition unavailable', 'stopped');
+            updateStatus('Audio processing active - speech recognition unavailable', 'stopped');
         }
     } else {
-        updateStatus('R1 microphone access failed - click Request Microphone', 'stopped');
+        updateStatus('Microphone access failed - click Request Microphone', 'stopped');
         console.error('All R1 microphone access attempts failed');
     }
 });
