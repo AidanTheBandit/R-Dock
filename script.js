@@ -241,13 +241,13 @@ function initSpeechRecognition() {
         console.error('Speech recognition error:', event.error);
         updateStatus('Recognition error: ' + event.error, 'stopped');
 
-        // In continuous mode, retry after error but with longer delay
+        // In continuous mode, retry quickly after error
         setTimeout(() => {
             if (!isListening && permissionGranted && isRecording) {
                 console.log('Retrying speech recognition after error');
                 startListening();
             }
-        }, 3000);
+        }, 1000); // Shorter delay for continuous mode
     };
 
     recognition.onresult = function(event) {
@@ -274,8 +274,8 @@ function initSpeechRecognition() {
             if (lowerTranscript.includes('hey rabbit') || lowerTranscript.includes('r1')) {
                 const currentTime = Date.now();
 
-                // Prevent wake word spam (minimum 3 seconds between detections)
-                if ((currentTime - lastWakeWordTime) > 3000) {
+                // Prevent wake word spam (minimum 2 seconds between detections)
+                if ((currentTime - lastWakeWordTime) > 2000) {
                     lastWakeWordTime = currentTime;
                     wakeWordDetected = true;
 
@@ -358,23 +358,12 @@ async function initAudioProcessing() {
                 console.log('RMS level:', rms.toFixed(4), 'continuous listening active');
             }
 
-            // Voice activity detection threshold (R1-Walky style)
+            // Voice activity detection for logging only (speech recognition runs continuously)
             const voiceThreshold = 0.01;
-            const currentTime = Date.now();
-
             if (rms > voiceThreshold) {
-                // Voice activity detected - ensure speech recognition is running
-                if (!isListening && recognition) {
-                    console.log('Voice activity detected, ensuring speech recognition is active (RMS:', rms.toFixed(4), ')');
-                    try {
-                        // Start speech recognition if it's not already running
-                        if (!isListening) {
-                            recognition.start();
-                            console.log('Started speech recognition for wake word detection');
-                        }
-                    } catch (error) {
-                        console.error('Failed to start recognition on voice activity:', error);
-                    }
+                // Voice activity detected - speech recognition should already be running
+                if (Math.random() < 0.05) { // Log voice activity occasionally
+                    console.log('Voice activity detected (RMS:', rms.toFixed(4), '), speech recognition active:', isListening);
                 }
             }
         };
