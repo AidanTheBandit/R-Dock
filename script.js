@@ -237,12 +237,6 @@ function initSpeechRecognition() {
             }
         }, 2000);
     };
-        setTimeout(() => {
-            if (!isListening && permissionGranted) {
-                startListening();
-            }
-        }, 2000);
-    };
 
     recognition.onresult = function(event) {
         let finalTranscript = '';
