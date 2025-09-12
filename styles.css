@@ -152,8 +152,8 @@ button {
     z-index: 10001;
 }
 
-.test-mic-btn {
-    background: #FF9800;
+.toggle-recording-btn {
+    background: #4CAF50;
     color: white;
     border: none;
     padding: 10px 15px;
@@ -163,12 +163,20 @@ button {
     margin: 5px;
 }
 
-.test-mic-btn:hover {
-    background: #F57C00;
+.toggle-recording-btn:hover {
+    background: #45a049;
 }
 
-.test-mic-btn:active {
-    background: #E65100;
+.toggle-recording-btn:active {
+    background: #3d8b40;
+}
+
+.toggle-recording-btn.recording {
+    background: #f44336;
+}
+
+.toggle-recording-btn.recording:hover {
+    background: #d32f2f;
 }
 
 .clear-btn {

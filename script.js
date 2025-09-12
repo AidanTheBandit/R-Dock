@@ -114,13 +114,14 @@ async function requestMicrophonePermission() {
             console.log(`Track ${index}:`, track.label, track.enabled, track.readyState);
         });
 
-        // Disable audio tracks initially (PTT mode)
+        // Enable audio tracks immediately for continuous listening (not PTT mode)
         stream.getAudioTracks().forEach(track => {
-            track.enabled = false;
+            track.enabled = true;
+            console.log(`Enabled audio track for continuous listening: ${track.label} enabled=${track.enabled}, readyState=${track.readyState}`);
         });
 
-        updateStatus('Microphone ready - listening for wake words', 'listening');
-        console.log('Microphone permission granted');
+        updateStatus('Microphone ready - continuously listening for wake words', 'listening');
+        console.log('Microphone permission granted - continuous listening mode enabled');
 
         return true;
 
@@ -304,7 +305,13 @@ async function initAudioProcessing() {
         console.log('Created script processor');
 
         scriptProcessor.onaudioprocess = function(event) {
-            if (!isRecording) return;
+            if (!isRecording) {
+                // Log once per second when not recording
+                if (Math.random() < 0.001) {
+                    console.log('Audio processing: not recording (isRecording=false)');
+                }
+                return;
+            }
 
             const inputBuffer = event.inputBuffer;
             const inputData = inputBuffer.getChannelData(0);
@@ -318,13 +325,17 @@ async function initAudioProcessing() {
 
             // Log RMS values occasionally for debugging (R1-Walky style)
             if (Math.random() < 0.01) { // Log ~1% of the time
-                console.log('RMS level:', rms.toFixed(4), 'isRecording:', isRecording);
+                console.log('RMS level:', rms.toFixed(4), 'isRecording:', isRecording, 'audioContext state:', audioContext?.state);
             }
 
             // If we detect voice activity, enable speech recognition
             if (rms > 0.01 && recognition && !isListening) {
                 console.log('Voice activity detected, starting speech recognition (RMS:', rms.toFixed(4), ')');
-                recognition.start();
+                try {
+                    recognition.start();
+                } catch (error) {
+                    console.error('Failed to start recognition on voice activity:', error);
+                }
             }
         };
 
@@ -332,7 +343,10 @@ async function initAudioProcessing() {
         scriptProcessor.connect(audioContext.destination);
         console.log('Connected audio processing nodes');
 
-        console.log('Audio processing initialized successfully');
+        // Set recording to true by default for continuous listening
+        isRecording = true;
+        console.log('Audio processing initialized - continuous recording enabled');
+
         return true;
 
     } catch (error) {
@@ -381,16 +395,33 @@ function startRecognition() {
 
 // Enable or disable microphone recording (R1-Walky style PTT mode)
 function enableRecording(enable) {
-    if (mediaStream) {
-        const audioTracks = mediaStream.getAudioTracks();
-        audioTracks.forEach(track => {
-            track.enabled = enable;
-            console.log(`Audio track ${track.label} enabled: ${enable} (readyState: ${track.readyState})`);
-        });
-        isRecording = enable;
-        console.log(`Recording ${enable ? 'enabled' : 'disabled'}`);
-    } else {
-        console.warn('No media stream available to enable/disable recording');
+    if (!mediaStream) {
+        console.error('No media stream available to enable/disable recording');
+        return;
+    }
+
+    const audioTracks = mediaStream.getAudioTracks();
+    console.log(`Enabling recording: ${enable}, found ${audioTracks.length} audio tracks`);
+
+    audioTracks.forEach((track, index) => {
+        const wasEnabled = track.enabled;
+        track.enabled = enable;
+        console.log(`Track ${index}: ${track.label} | ${wasEnabled} → ${track.enabled} | readyState: ${track.readyState}`);
+    });
+
+    isRecording = enable;
+    console.log(`Recording ${enable ? 'ENABLED' : 'DISABLED'} - audioContext state: ${audioContext?.state}`);
+
+    // Update button state if it exists
+    const btn = document.getElementById('toggleRecordingBtn');
+    if (btn) {
+        if (enable) {
+            btn.textContent = 'Stop Recording';
+            btn.classList.add('recording');
+        } else {
+            btn.textContent = 'Start Recording';
+            btn.classList.remove('recording');
+        }
     }
 }
 
@@ -466,16 +497,18 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    document.getElementById('testMicBtn').addEventListener('click', async function() {
-        console.log('Test Mic button clicked');
-        updateStatus('Testing microphone...', 'connecting');
-
-        // Test microphone access
-        const testResult = await testMicrophoneAccess();
-        if (testResult) {
-            updateStatus('Microphone test successful!', 'listening');
+    document.getElementById('toggleRecordingBtn').addEventListener('click', function() {
+        const btn = document.getElementById('toggleRecordingBtn');
+        if (isRecording) {
+            enableRecording(false);
+            btn.textContent = 'Start Recording';
+            btn.classList.remove('recording');
+            console.log('Manually stopped recording');
         } else {
-            updateStatus('Microphone test failed', 'stopped');
+            enableRecording(true);
+            btn.textContent = 'Stop Recording';
+            btn.classList.add('recording');
+            console.log('Manually started recording');
         }
     });
 });
