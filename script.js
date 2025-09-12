@@ -1,4 +1,4 @@
-// Simple Speech Transcription - Just Works
+// Simple Speech Transcription - Works with existing UI
 
 let recognition = null;
 let transcript = '';
@@ -11,6 +11,7 @@ function initSpeech() {
 
         if (!SpeechRecognition) {
             console.log('Speech recognition not available');
+            updateStatus('Speech recognition not supported');
             return false;
         }
 
@@ -34,9 +35,9 @@ function initSpeech() {
 
             if (finalTranscript) {
                 transcript += finalTranscript;
-                updateDisplay();
+                updateTranscript();
             } else if (interimTranscript) {
-                updateDisplay(interimTranscript);
+                updateTranscript(interimTranscript);
             }
         };
 
@@ -62,6 +63,7 @@ function initSpeech() {
         return true;
     } catch (error) {
         console.log('Failed to initialize speech:', error);
+        updateStatus('Failed to initialize speech recognition');
         return false;
     }
 }
@@ -74,6 +76,7 @@ function startSpeech() {
         }
     } catch (error) {
         console.log('Failed to start speech:', error);
+        updateStatus('Failed to start: ' + error.message);
     }
 }
 
@@ -91,54 +94,81 @@ function stopSpeech() {
 // Clear transcript
 function clearTranscript() {
     transcript = '';
-    updateDisplay();
-    updateStatus('Cleared');
+    updateTranscript();
+    updateStatus('Transcript cleared');
 }
 
-// Update display
-function updateDisplay(interim = '') {
-    const display = document.getElementById('transcript-display');
-    if (display) {
-        display.innerHTML = `
-            <div style="color: black; margin-bottom: 10px;">${transcript}</div>
+// Update transcript display (works with existing #transcript element)
+function updateTranscript(interim = '') {
+    const transcriptElement = document.getElementById('transcript');
+    if (transcriptElement) {
+        transcriptElement.innerHTML = `
+            <div style="color: black; margin-bottom: 5px;">${transcript}</div>
             <div style="color: gray; font-style: italic;">${interim}</div>
         `;
     }
 }
 
-// Update status
+// Update status (works with existing #status element)
 function updateStatus(message) {
-    const status = document.getElementById('status-display');
-    if (status) {
-        status.textContent = message;
+    const statusElement = document.getElementById('status');
+    if (statusElement) {
+        statusElement.textContent = message;
+        // Update class based on message
+        if (message.includes('Listening')) {
+            statusElement.className = 'status listening';
+        } else if (message.includes('Error') || message.includes('Failed')) {
+            statusElement.className = 'status error';
+        } else if (message.includes('Ready')) {
+            statusElement.className = 'status ready';
+        } else {
+            statusElement.className = 'status connecting';
+        }
     }
-}
-
-// Create simple UI
-function createUI() {
-    const container = document.createElement('div');
-    container.innerHTML = `
-        <h2>Speech Transcription</h2>
-        <div id="status-display" style="padding: 10px; background: #f0f0f0; margin: 10px 0; border-radius: 4px;">Initializing...</div>
-        <div id="transcript-display" style="min-height: 100px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin: 10px 0; background: white;"></div>
-        <div style="display: flex; gap: 10px; margin: 10px 0;">
-            <button onclick="startSpeech()" style="padding: 8px 16px;">Start</button>
-            <button onclick="stopSpeech()" style="padding: 8px 16px;">Stop</button>
-            <button onclick="clearTranscript()" style="padding: 8px 16px;">Clear</button>
-        </div>
-    `;
-
-    document.body.appendChild(container);
 }
 
 // Initialize when page loads
 document.addEventListener('DOMContentLoaded', function() {
-    createUI();
+    console.log('Initializing speech transcription...');
 
-    // Try to initialize speech recognition
-    if (initSpeech()) {
-        updateStatus('Ready - click Start to begin');
-    } else {
-        updateStatus('Speech recognition not supported');
+    // Set up button event listeners
+    const requestPermBtn = document.getElementById('requestPermBtn');
+    const testSpeechBtn = document.getElementById('testSpeechBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    if (requestPermBtn) {
+        requestPermBtn.addEventListener('click', async function() {
+            updateStatus('Requesting microphone permission...');
+            try {
+                await navigator.mediaDevices.getUserMedia({ audio: true });
+                updateStatus('Microphone permission granted');
+                // Try to initialize speech recognition
+                if (initSpeech()) {
+                    updateStatus('Ready - click Test Speech to begin');
+                }
+            } catch (error) {
+                updateStatus('Microphone permission denied');
+                console.log('Microphone permission error:', error);
+            }
+        });
     }
+
+    if (testSpeechBtn) {
+        testSpeechBtn.addEventListener('click', function() {
+            if (!recognition) {
+                if (!initSpeech()) {
+                    updateStatus('Speech recognition not available');
+                    return;
+                }
+            }
+            startSpeech();
+        });
+    }
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', clearTranscript);
+    }
+
+    // Initial status
+    updateStatus('Click "Request Microphone" to begin');
 });
