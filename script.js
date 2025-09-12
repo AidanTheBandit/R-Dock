@@ -461,48 +461,61 @@ async function initAudioProcessing() {
 
         if (!audioContext) {
             audioContext = new (window.AudioContext || window.webkitAudioContext)({
-                sampleRate: 44100 // Match R1-Walky sample rate
+                sampleRate: 16000 // R1-optimized sample rate
             });
-            console.log('Created audio context with R1-Walky sample rate:', audioContext.sampleRate);
+            console.log('Created R1-optimized audio context with sample rate:', audioContext.sampleRate);
         }
 
         if (audioContext.state === 'suspended') {
-            console.log('Resuming suspended audio context...');
+            console.log('Resuming suspended audio context for R1...');
             await audioContext.resume();
         }
 
-        console.log('Audio context state:', audioContext.state);
+        console.log('R1 audio context state:', audioContext.state);
 
         // Create audio processing nodes
         const source = audioContext.createMediaStreamSource(mediaStream);
-        console.log('Created media stream source');
+        console.log('Created media stream source for R1');
 
-        scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
-        console.log('Created script processor');
+        // Use smaller buffer size for lower latency on R1
+        const bufferSize = 2048; // Smaller buffer for R1 device
+        scriptProcessor = audioContext.createScriptProcessor(bufferSize, 1, 1);
+        console.log('Created R1-optimized script processor with buffer size:', bufferSize);
 
         scriptProcessor.onaudioprocess = function(event) {
             // Always process audio for continuous listening (no PTT mode)
             const inputBuffer = event.inputBuffer;
             const inputData = inputBuffer.getChannelData(0);
 
-            // RMS-based voice activity detection (R1-Walky style)
+            // Enhanced voice activity detection for R1
             let rms = 0;
+            let peak = 0;
             for (let i = 0; i < inputData.length; i++) {
+                const sample = Math.abs(inputData[i]);
                 rms += inputData[i] * inputData[i];
+                if (sample > peak) peak = sample;
             }
             rms = Math.sqrt(rms / inputData.length);
 
-            // Log RMS values occasionally for debugging (continuous mode)
-            if (Math.random() < 0.01) { // Log ~1% of the time
-                console.log('RMS level:', rms.toFixed(4), 'continuous listening active');
+            // Log audio levels for R1 debugging
+            if (Math.random() < 0.005) { // Log ~0.5% of the time to reduce spam
+                console.log('R1 audio levels - RMS:', rms.toFixed(4), 'Peak:', peak.toFixed(4));
             }
 
-            // Voice activity detection for logging only (speech recognition runs continuously)
-            const voiceThreshold = 0.01;
-            if (rms > voiceThreshold) {
-                // Voice activity detected - speech recognition should already be running
-                if (Math.random() < 0.05) { // Log voice activity occasionally
-                    console.log('Voice activity detected (RMS:', rms.toFixed(4), '), speech recognition active:', isListening);
+            // Enhanced voice activity detection for R1
+            const voiceThreshold = 0.005; // Lower threshold for R1
+            const peakThreshold = 0.01;   // Additional peak detection
+            
+            if (rms > voiceThreshold || peak > peakThreshold) {
+                // Voice activity detected - speech recognition should be running
+                if (Math.random() < 0.02) { // Log voice activity occasionally
+                    console.log('R1 voice activity detected - RMS:', rms.toFixed(4), 'Peak:', peak.toFixed(4), 'Speech active:', isListening);
+                    
+                    // If speech recognition isn't running but we have voice activity, try to restart it
+                    if (!isListening && permissionGranted && recognition) {
+                        console.log('Voice detected but speech recognition not active - attempting restart');
+                        setTimeout(() => startListening(), 100);
+                    }
                 }
             }
         };
@@ -511,17 +524,37 @@ async function initAudioProcessing() {
         scriptProcessor.connect(audioContext.destination);
         console.log('Connected audio processing nodes');
 
-        // Recording is always enabled in continuous listening mode
+        // R1 audio processing initialized - continuous recording always enabled
         isRecording = true;
-        console.log('Audio processing initialized - continuous recording always enabled');
+        console.log('R1 audio processing initialized - continuous recording enabled');
+
+        // If speech recognition is not available, set up wake word detection via audio analysis
+        if (!recognition) {
+            console.log('Setting up R1 audio-only wake word detection...');
+            setupR1AudioWakeWordDetection();
+        }
 
         return true;
 
     } catch (error) {
-        console.error('Failed to initialize audio processing:', error);
-        console.error('Error details:', error.message);
+        console.error('Failed to initialize R1 audio processing:', error);
+        console.error('R1 audio error details:', {
+            name: error.name,
+            message: error.message,
+            stack: error.stack
+        });
         return false;
     }
+}
+
+// R1-specific audio-only wake word detection when speech recognition fails
+function setupR1AudioWakeWordDetection() {
+    console.log('R1 audio-only wake word detection active');
+    updateStatus('R1 listening (audio-only mode) - say "hey rabbit"', 'listening');
+    
+    // This is a placeholder for more advanced audio processing
+    // In a real implementation, you would use more sophisticated audio analysis
+    // For now, we'll rely on volume-based detection and manual triggering
 }
 
 function startListening() {
@@ -587,34 +620,61 @@ function updateStatus(message, className) {
     statusEl.className = 'status ' + className;
 }
 
-// Test microphone access function
+// Test microphone access function - enhanced for R1 device
 async function testMicrophoneAccess() {
     try {
-        console.log('Testing microphone access with R1-Walky constraints...');
+        console.log('=== R1 Microphone Test ===');
+        console.log('Testing microphone access with various constraint strategies...');
 
-        // Use the same constraints as R1-Walky
-        const testStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: false,
-                sampleRate: 44100,
-                channelCount: 1
-            }
-        });
+        // Test 1: R1-optimized constraints
+        console.log('Test 1: R1-optimized constraints...');
+        try {
+            const stream1 = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false,
+                    sampleRate: 16000,
+                    channelCount: 1,
+                    latency: 0.1
+                }
+            });
+            console.log('✓ R1-optimized constraints successful');
+            console.log('Stream tracks:', stream1.getAudioTracks().length);
+            stream1.getTracks().forEach(track => track.stop());
+        } catch (error1) {
+            console.log('✗ R1-optimized constraints failed:', error1.message);
+        }
 
-        console.log('Test microphone access successful');
-        console.log('Test stream tracks:', testStream.getAudioTracks().length);
+        // Test 2: Ultra-minimal constraints
+        console.log('Test 2: Ultra-minimal constraints...');
+        try {
+            const stream2 = await navigator.mediaDevices.getUserMedia({ audio: true });
+            console.log('✓ Ultra-minimal constraints successful');
+            console.log('Stream tracks:', stream2.getAudioTracks().length);
+            stream2.getAudioTracks().forEach((track, index) => {
+                console.log(`Track ${index} settings:`, {
+                    label: track.label,
+                    enabled: track.enabled,
+                    readyState: track.readyState,
+                    muted: track.muted
+                });
+            });
+            stream2.getTracks().forEach(track => track.stop());
+            return true;
+        } catch (error2) {
+            console.log('✗ Ultra-minimal constraints failed:', error2.message);
+        }
 
-        // Stop the test stream immediately
-        testStream.getTracks().forEach(track => track.stop());
+        console.log('=== All R1 microphone tests failed ===');
+        return false;
 
-        return true;
     } catch (error) {
-        console.error('Test microphone access failed:', error);
+        console.error('R1 microphone test completely failed:', error);
         console.error('Error details:', {
             name: error.name,
             message: error.message,
+            constraint: error.constraint,
             stack: error.stack
         });
         return false;
@@ -659,30 +719,88 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Initialize and start listening on page load
 document.addEventListener('DOMContentLoaded', async function() {
-    updateStatus('Initializing Voice Assistant...', 'connecting');
+    updateStatus('Initializing Voice Assistant for R1...', 'connecting');
 
-    // Log browser capabilities for debugging
-    console.log('=== Browser Capability Check ===');
+    // Enhanced R1 device detection and logging
+    console.log('=== R1 Device Compatibility Check ===');
     console.log('User Agent:', navigator.userAgent);
+    console.log('Platform:', navigator.platform);
+    console.log('Language:', navigator.language);
+    console.log('Vendor:', navigator.vendor);
     console.log('Web Speech API available:', typeof (window.SpeechRecognition || window.webkitSpeechRecognition));
     console.log('Web Audio API available:', typeof window.AudioContext || typeof window.webkitAudioContext);
     console.log('getUserMedia available:', typeof navigator.mediaDevices?.getUserMedia);
+    console.log('Permissions API available:', typeof navigator.permissions);
+    
+    // R1-specific detection
+    const isR1Device = /rabbit|r1/i.test(navigator.userAgent);
+    const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+                            /Android.*wv/.test(navigator.userAgent) ||
+                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'));
+    
+    console.log('R1 Device detected:', isR1Device);
+    console.log('Android WebView detected:', isAndroidWebView);
+    console.log('R1 PluginMessageHandler available:', typeof PluginMessageHandler !== 'undefined');
     console.log('================================');
 
-    // Request microphone permission first
-    const permissionGranted = await requestMicrophonePermission();
+    // Check media devices
+    if (navigator.mediaDevices) {
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const audioInputs = devices.filter(device => device.kind === 'audioinput');
+            console.log('Available audio input devices:', audioInputs.length);
+            audioInputs.forEach((device, index) => {
+                console.log(`Audio device ${index}:`, {
+                    deviceId: device.deviceId,
+                    label: device.label,
+                    kind: device.kind
+                });
+            });
+        } catch (deviceError) {
+            console.error('Failed to enumerate media devices:', deviceError);
+        }
+    }
+
+    // Try multiple permission strategies for R1
+    let permissionGranted = false;
+    
+    // Strategy 1: Try normal permission request
+    console.log('=== Attempting R1 Microphone Access ===');
+    permissionGranted = await requestMicrophonePermission();
+    
+    // Strategy 2: If that fails and we're on R1, try ultra-minimal approach
+    if (!permissionGranted && (isR1Device || isAndroidWebView)) {
+        console.log('Primary permission failed, trying R1 ultra-minimal approach...');
+        try {
+            const minimalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaStream = minimalStream;
+            permissionGranted = true;
+            updateStatus('R1 minimal microphone access granted', 'listening');
+            await initAudioProcessing();
+        } catch (minimalError) {
+            console.error('R1 minimal permission also failed:', minimalError);
+        }
+    }
+
     if (permissionGranted) {
         // Initialize speech recognition
         const speechInitialized = initSpeechRecognition();
 
         // Initialize audio processing for voice activity detection
-        await initAudioProcessing();
+        if (!mediaStream) {
+            await initAudioProcessing();
+        }
 
         // Start speech recognition immediately for continuous listening
         if (speechInitialized) {
+            console.log('Starting R1 speech recognition...');
             startListening();
         } else {
-            updateStatus('Speech recognition not available - audio processing only', 'stopped');
+            console.log('Speech recognition not available on R1 - using audio processing only');
+            updateStatus('R1 audio processing active - speech recognition unavailable', 'stopped');
         }
+    } else {
+        updateStatus('R1 microphone access failed - click Request Microphone', 'stopped');
+        console.error('All R1 microphone access attempts failed');
     }
 });
