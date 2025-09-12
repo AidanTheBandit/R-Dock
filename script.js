@@ -85,12 +85,20 @@ let lastWakeWordTime = 0;
 async function requestMicrophonePermission() {
     try {
         console.log('Requesting microphone permission...');
+        console.log('User agent:', navigator.userAgent);
 
         // Check if we already have permission
         if (permissionGranted && mediaStream) {
             console.log('Microphone already granted');
             return true;
         }
+
+        // Android WebView specific constraints
+        const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+                                /Android.*wv/.test(navigator.userAgent) ||
+                                navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome');
+
+        console.log('Android WebView detected:', isAndroidWebView);
 
         // Use R1-Walky audio constraints for better Android WebView compatibility
         const constraints = {
@@ -103,7 +111,17 @@ async function requestMicrophonePermission() {
             }
         };
 
-        console.log('Using R1-Walky style constraints:', constraints);
+        // For Android WebView, try simpler constraints first
+        if (isAndroidWebView) {
+            console.log('Using simplified constraints for Android WebView');
+            constraints.audio = {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false
+            };
+        }
+
+        console.log('Using audio constraints:', constraints);
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
 
@@ -201,21 +219,43 @@ async function requestMicrophonePermissionFallback() {
 
 // Initialize speech recognition (fallback for browsers that support it)
 function initSpeechRecognition() {
+    console.log('Checking for speech recognition support...');
+    console.log('webkitSpeechRecognition available:', typeof window.webkitSpeechRecognition);
+    console.log('SpeechRecognition available:', typeof window.SpeechRecognition);
+    console.log('User agent:', navigator.userAgent);
+
+    // Check for Android WebView specific limitations
+    const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+                            /Android.*wv/.test(navigator.userAgent) ||
+                            navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome');
+
+    console.log('Detected Android WebView:', isAndroidWebView);
+
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
         console.log('Speech recognition not supported, using audio processing only');
+        updateStatus('Speech recognition not supported - audio processing only', 'stopped');
         return false;
     }
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     recognition = new SpeechRecognition();
 
-    recognition.continuous = true;
-    recognition.interimResults = true;
+    // Android WebView specific settings
+    if (isAndroidWebView) {
+        console.log('Configuring for Android WebView...');
+        recognition.continuous = false; // WebView might not support continuous well
+        recognition.interimResults = false; // Disable interim results for WebView
+        recognition.maxAlternatives = 1;
+    } else {
+        recognition.continuous = true;
+        recognition.interimResults = true;
+    }
+
     recognition.lang = 'en-US';
 
     recognition.onstart = function() {
         isListening = true;
-        updateStatus('Always Listening...', 'listening');
+        updateStatus('Listening...', 'listening');
         console.log('Speech recognition started');
     };
 
@@ -226,6 +266,9 @@ function initSpeechRecognition() {
         // In continuous listening mode, restart immediately
         updateStatus('Restarting recognition...', 'connecting');
 
+        // For Android WebView, use a slightly longer delay
+        const restartDelay = isAndroidWebView ? 500 : 100;
+
         // Restart speech recognition immediately for continuous listening
         if (permissionGranted && isRecording) {
             setTimeout(() => {
@@ -233,21 +276,29 @@ function initSpeechRecognition() {
                     console.log('Restarting speech recognition for continuous listening');
                     startListening();
                 }
-            }, 100); // Very short delay
+            }, restartDelay);
         }
     };
 
     recognition.onerror = function(event) {
-        console.error('Speech recognition error:', event.error);
+        console.error('Speech recognition error:', event.error, event.message);
         updateStatus('Recognition error: ' + event.error, 'stopped');
 
-        // In continuous mode, retry quickly after error
+        // Handle Android WebView specific errors
+        if (isAndroidWebView && event.error === 'not-allowed') {
+            console.log('Android WebView microphone permission issue');
+            updateStatus('Microphone permission required', 'stopped');
+            return;
+        }
+
+        // In continuous mode, retry after error
+        const retryDelay = isAndroidWebView ? 2000 : 1000;
         setTimeout(() => {
             if (!isListening && permissionGranted && isRecording) {
                 console.log('Retrying speech recognition after error');
                 startListening();
             }
-        }, 1000); // Shorter delay for continuous mode
+        }, retryDelay);
     };
 
     recognition.onresult = function(event) {
@@ -269,13 +320,16 @@ function initSpeechRecognition() {
             document.getElementById('transcript').textContent = currentTranscript;
             lastTranscript = currentTranscript;
 
+            console.log('Transcript received:', currentTranscript);
+
             // Check for wake words in continuous listening mode
             const lowerTranscript = currentTranscript.toLowerCase();
             if (lowerTranscript.includes('hey rabbit') || lowerTranscript.includes('r1')) {
                 const currentTime = Date.now();
 
-                // Prevent wake word spam (minimum 2 seconds between detections)
-                if ((currentTime - lastWakeWordTime) > 2000) {
+                // Prevent wake word spam (shorter delay for WebView)
+                const minDelay = isAndroidWebView ? 1000 : 2000;
+                if ((currentTime - lastWakeWordTime) > minDelay) {
                     lastWakeWordTime = currentTime;
                     wakeWordDetected = true;
 
@@ -307,6 +361,7 @@ function initSpeechRecognition() {
         }
     };
 
+    console.log('Speech recognition initialized for', isAndroidWebView ? 'Android WebView' : 'standard browser');
     return true;
 }
 
