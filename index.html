@@ -35,6 +35,10 @@
             background: #f44336;
             color: white;
         }
+        .connecting {
+            background: #FF9800;
+            color: white;
+        }
         .transcript {
             flex: 1;
             border: 1px solid #ccc;
@@ -56,24 +60,15 @@
         }
         .controls {
             display: flex;
-            gap: 5px;
+            justify-content: center;
             margin-top: 10px;
         }
         button {
-            flex: 1;
-            padding: 8px;
+            padding: 8px 16px;
             border: none;
             border-radius: 5px;
             cursor: pointer;
             font-size: 12px;
-        }
-        .start-btn {
-            background: #4CAF50;
-            color: white;
-        }
-        .stop-btn {
-            background: #f44336;
-            color: white;
         }
         .clear-btn {
             background: #2196F3;
@@ -83,14 +78,12 @@
 </head>
 <body>
     <div class="container">
-        <div id="status" class="status stopped">Voice Assistant Stopped</div>
+        <div id="status" class="status connecting">Initializing Voice Assistant...</div>
 
         <div class="transcript" id="transcript">Speech will appear here...</div>
         <div class="response" id="response">AI responses will appear here...</div>
 
         <div class="controls">
-            <button id="startBtn" class="start-btn">Start Listening</button>
-            <button id="stopBtn" class="stop-btn">Stop Listening</button>
             <button id="clearBtn" class="clear-btn">Clear</button>
         </div>
     </div>
@@ -116,17 +109,29 @@
 
             recognition.onstart = function() {
                 isListening = true;
-                updateStatus('Listening...', 'listening');
+                updateStatus('Always Listening...', 'listening');
             };
 
             recognition.onend = function() {
                 isListening = false;
-                updateStatus('Voice Assistant Stopped', 'stopped');
+                updateStatus('Reconnecting...', 'connecting');
+                // Auto-restart after a short delay
+                setTimeout(() => {
+                    if (!isListening) {
+                        startListening();
+                    }
+                }, 1000);
             };
 
             recognition.onerror = function(event) {
                 console.error('Speech recognition error:', event.error);
-                updateStatus('Error: ' + event.error, 'stopped');
+                updateStatus('Error: ' + event.error + ' - Retrying...', 'stopped');
+                // Auto-restart after error
+                setTimeout(() => {
+                    if (!isListening) {
+                        startListening();
+                    }
+                }, 2000);
             };
 
             recognition.onresult = function(event) {
@@ -169,10 +174,20 @@
             return true;
         }
 
-        function updateStatus(message, className) {
-            const statusEl = document.getElementById('status');
-            statusEl.textContent = message;
-            statusEl.className = 'status ' + className;
+        function startListening() {
+            if (!recognition) {
+                if (!initSpeechRecognition()) return;
+            }
+
+            if (!isListening) {
+                try {
+                    recognition.start();
+                } catch (error) {
+                    console.error('Failed to start recognition:', error);
+                    updateStatus('Failed to start - Retrying...', 'stopped');
+                    setTimeout(() => startListening(), 2000);
+                }
+            }
         }
 
         function sendToAI(prompt) {
@@ -212,31 +227,17 @@
         }
 
         // Event listeners
-        document.getElementById('startBtn').addEventListener('click', function() {
-            if (!recognition) {
-                if (!initSpeechRecognition()) return;
-            }
-
-            if (!isListening) {
-                recognition.start();
-            }
-        });
-
-        document.getElementById('stopBtn').addEventListener('click', function() {
-            if (recognition && isListening) {
-                recognition.stop();
-            }
-        });
-
         document.getElementById('clearBtn').addEventListener('click', function() {
             document.getElementById('transcript').textContent = 'Speech will appear here...';
             document.getElementById('response').textContent = 'AI responses will appear here...';
             lastTranscript = '';
         });
 
-        // Initialize on page load
+        // Initialize and start listening on page load
         document.addEventListener('DOMContentLoaded', function() {
-            initSpeechRecognition();
+            if (initSpeechRecognition()) {
+                startListening();
+            }
         });
     </script>
 </body>
