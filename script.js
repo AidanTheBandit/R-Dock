@@ -93,31 +93,37 @@ async function requestMicrophonePermission() {
             return true;
         }
 
-        // Android WebView specific constraints
+        // Enhanced Android WebView detection for R1 device
         const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
                                 /Android.*wv/.test(navigator.userAgent) ||
-                                navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome');
+                                (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome')) ||
+                                /rabbit|r1/i.test(navigator.userAgent);
 
-        console.log('Android WebView detected:', isAndroidWebView);
+        console.log('Android WebView/R1 detected:', isAndroidWebView);
 
-        // Use R1-Walky audio constraints for better Android WebView compatibility
+        // R1-optimized audio constraints
         const constraints = {
             audio: {
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: false,
-                sampleRate: 44100, // Match R1-Walky sample rate
+                // Lower sample rate for R1 compatibility
+                sampleRate: isAndroidWebView ? 16000 : 44100,
                 channelCount: 1
             }
         };
 
-        // For Android WebView, try simpler constraints first
+        // For R1/Android WebView, use minimal constraints first
         if (isAndroidWebView) {
-            console.log('Using simplified constraints for Android WebView');
+            console.log('Using R1-optimized audio constraints');
             constraints.audio = {
-                echoCancellation: false,
-                noiseSuppression: false,
-                autoGainControl: false
+                echoCancellation: false,  // Disable for better R1 compatibility
+                noiseSuppression: false,  // Disable for better R1 compatibility  
+                autoGainControl: false,
+                sampleRate: 16000,        // Lower sample rate
+                channelCount: 1,
+                // Add latency hint for real-time processing
+                latency: 0.1
             };
         }
 
