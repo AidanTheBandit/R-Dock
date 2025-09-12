@@ -41,8 +41,15 @@ This app is specifically designed for Android WebView on AOSP and includes:
 
 ## Technical Details
 
-- Uses Web Speech API for speech recognition
+- Uses Web Speech API for speech recognition with Web Audio API fallback
 - Integrates with R1 SDK via PluginMessageHandler
 - Optimized for R1's limited hardware resources
 - Hardware-accelerated CSS for smooth performance
 - Auto-restart functionality for continuous operation
+- **Android WebView Optimizations**:
+  - Direct `getUserMedia()` calls (inspired by R1-Walky)
+  - Voice activity detection using Web Audio API
+  - Optimized audio constraints (16kHz mono)
+  - Robust error handling for permission issues
+  - Automatic permission status monitoring
+  - PTT-style audio track management
