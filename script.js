@@ -576,12 +576,125 @@ async function initAudioProcessing() {
 
 // R1-specific audio-only wake word detection when speech recognition fails
 function setupR1AudioWakeWordDetection() {
-    console.log('R1 audio-only wake word detection active');
-    updateStatus('R1 listening (audio-only mode) - say "hey rabbit"', 'listening');
+    console.log('=== R1 Audio-Only Wake Word Detection ===');
+    updateStatus('R1 listening (audio-only mode) - tap screen or use buttons', 'listening');
     
-    // This is a placeholder for more advanced audio processing
-    // In a real implementation, you would use more sophisticated audio analysis
-    // For now, we'll rely on volume-based detection and manual triggering
+    // Since speech recognition failed, we'll use alternative wake word methods
+    console.log('R1: Speech recognition unavailable, using fallback methods:');
+    console.log('1. Manual trigger via screen tap');
+    console.log('2. Physical button press (if available)');
+    console.log('3. Voice activity detection with manual confirmation');
+    
+    // Add click listener to manually trigger AI interaction
+    if (!document.getElementById('main-area')) {
+        const mainArea = document.createElement('div');
+        mainArea.id = 'main-area';
+        mainArea.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 100px;
+            background: rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 1000;
+        `;
+        mainArea.innerHTML = '<div style="color: white; text-align: center; font-size: 14px;">Tap here to speak<br><small>Speech recognition unavailable</small></div>';
+        
+        mainArea.addEventListener('click', () => {
+            console.log('R1: Manual wake word trigger activated');
+            updateStatus('R1: Tap detected - listening for 5 seconds...', 'listening');
+            
+            // Start a short listening session
+            startManualListeningSession();
+        });
+        
+        document.body.appendChild(mainArea);
+    }
+}
+
+// Manual listening session for R1 when speech recognition is limited
+function startManualListeningSession() {
+    if (!recognition) {
+        // Fallback: Just show a prompt input
+        const userInput = prompt('R1 Speech Recognition unavailable. Enter your command:');
+        if (userInput && userInput.trim()) {
+            console.log('R1: Manual input received:', userInput);
+            sendToAI(userInput.trim());
+        }
+        return;
+    }
+
+    // Try a single recognition session
+    try {
+        console.log('R1: Starting manual listening session...');
+        
+        // Override the onresult temporarily for this session
+        const originalOnResult = recognition.onresult;
+        const originalOnEnd = recognition.onend;
+        
+        recognition.onresult = function(event) {
+            console.log('R1: Manual session received result');
+            let transcript = '';
+            for (let i = 0; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    transcript += event.results[i][0].transcript;
+                }
+            }
+            
+            if (transcript.trim()) {
+                console.log('R1: Manual session transcript:', transcript);
+                document.getElementById('transcript').textContent = transcript;
+                sendToAI(transcript.trim());
+                updateStatus('R1: Command sent to AI', 'listening');
+            }
+            
+            // Restore original handlers
+            recognition.onresult = originalOnResult;
+            recognition.onend = originalOnEnd;
+        };
+        
+        recognition.onend = function() {
+            console.log('R1: Manual listening session ended');
+            updateStatus('R1: Ready for next command (tap to speak)', 'listening');
+            
+            // Restore original handlers
+            recognition.onresult = originalOnResult;
+            recognition.onend = originalOnEnd;
+        };
+        
+        if (!isListening) {
+            recognition.start();
+            console.log('R1: Manual listening session started');
+            
+            // Auto-stop after 5 seconds
+            setTimeout(() => {
+                if (isListening) {
+                    try {
+                        recognition.stop();
+                        console.log('R1: Manual session auto-stopped after 5 seconds');
+                    } catch (e) {
+                        console.log('R1: Could not auto-stop session:', e.message);
+                    }
+                }
+            }, 5000);
+        }
+        
+    } catch (error) {
+        console.error('R1: Manual listening session failed:', error);
+        updateStatus('R1: Manual listening failed - ' + error.message, 'stopped');
+        
+        // Complete fallback to text input
+        setTimeout(() => {
+            const userInput = prompt('R1 Voice input failed. Type your command:');
+            if (userInput && userInput.trim()) {
+                sendToAI(userInput.trim());
+            }
+        }, 1000);
+    }
 }
 
 function startListening() {
@@ -815,22 +928,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.getElementById('testSpeechBtn').addEventListener('click', function() {
-        console.log('Testing speech recognition...');
-        updateStatus('Testing speech recognition...', 'connecting');
-
-        if (!recognition) {
-            console.error('Speech recognition not initialized');
-            updateStatus('Speech recognition not available', 'stopped');
-            return;
-        }
-
-        try {
-            recognition.start();
-            console.log('Started speech recognition test');
-        } catch (error) {
-            console.error('Failed to start speech recognition test:', error);
-            updateStatus('Speech recognition test failed', 'stopped');
-        }
+        console.log('=== R1 Speech Recognition Diagnostic ===');
+        runR1SpeechDiagnostic();
     });
 
     // Toggle recording button removed - continuous listening mode
