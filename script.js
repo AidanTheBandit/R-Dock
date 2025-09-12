@@ -96,13 +96,7 @@ async function requestMicrophonePermission() {
                 noiseSuppression: true,
                 autoGainControl: false,
                 sampleRate: 44100, // Match R1-Walky sample rate
-                channelCount: 1,
-                // Additional constraints for Android WebView
-                mandatory: {
-                    googEchoCancellation: true,
-                    googNoiseSuppression: true,
-                    googAutoGainControl: false
-                }
+                channelCount: 1
             }
         };
 
