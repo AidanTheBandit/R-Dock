@@ -232,7 +232,7 @@ async function requestMicrophonePermissionFallback() {
 
 // Initialize speech recognition (fallback for browsers that support it)
 function initSpeechRecognition() {
-    console.log('Checking for speech recognition support...');
+    console.log('=== R1 Speech Recognition Initialization ===');
     console.log('webkitSpeechRecognition available:', typeof window.webkitSpeechRecognition);
     console.log('SpeechRecognition available:', typeof window.SpeechRecognition);
     console.log('User agent:', navigator.userAgent);
@@ -243,41 +243,68 @@ function initSpeechRecognition() {
                             (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome')) ||
                             /rabbit|r1/i.test(navigator.userAgent);
 
-    console.log('Detected Android WebView (including R1):', isAndroidWebView);
+    console.log('R1/Android WebView detected:', isAndroidWebView);
 
+    // Check for speech recognition API availability
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-        console.log('Speech recognition not supported, using audio processing only');
-        updateStatus('Speech recognition not supported - using audio only', 'stopped');
+        console.log('R1: Speech recognition API not available');
+        updateStatus('R1: Speech recognition not supported - using audio only', 'stopped');
         return false;
     }
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     
+    // Test if we can actually create a recognition object
     try {
+        console.log('R1: Attempting to create SpeechRecognition object...');
         recognition = new SpeechRecognition();
-    } catch (error) {
-        console.error('Failed to create SpeechRecognition:', error);
-        updateStatus('Speech recognition initialization failed', 'stopped');
+        console.log('R1: SpeechRecognition object created successfully');
+    } catch (createError) {
+        console.error('R1: Failed to create SpeechRecognition object:', createError);
+        updateStatus('R1: Speech recognition unavailable - ' + createError.message, 'stopped');
+        return false;
+    }
+
+    // Test if the recognition object has required methods
+    if (!recognition.start || !recognition.stop) {
+        console.error('R1: SpeechRecognition object missing required methods');
+        updateStatus('R1: Speech recognition object invalid', 'stopped');
+        recognition = null;
         return false;
     }
 
     // R1/Android WebView optimized settings
-    if (isAndroidWebView) {
-        console.log('Configuring for R1/Android WebView...');
-        recognition.continuous = false; // Single recognition sessions work better on R1
-        recognition.interimResults = false; // Disable interim results for stability
-        recognition.maxAlternatives = 1;
-        
-        // Shorter timeout for R1 device
-        if (recognition.serviceURI) {
-            recognition.serviceURI = 'https://www.google.com/speech-api/v1/recognize';
+    try {
+        if (isAndroidWebView) {
+            console.log('R1: Configuring for R1/Android WebView...');
+            recognition.continuous = false; // Single recognition sessions work better on R1
+            recognition.interimResults = false; // Disable interim results for stability
+            recognition.maxAlternatives = 1;
+            
+            // Set language explicitly for R1
+            recognition.lang = 'en-US';
+            
+            console.log('R1: Applied Android WebView optimizations');
+        } else {
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
         }
-    } else {
-        recognition.continuous = true;
-        recognition.interimResults = true;
-    }
 
-    recognition.lang = 'en-US';
+        // Test setting properties worked
+        console.log('R1: Recognition configured with:', {
+            continuous: recognition.continuous,
+            interimResults: recognition.interimResults,
+            lang: recognition.lang,
+            maxAlternatives: recognition.maxAlternatives
+        });
+
+    } catch (configError) {
+        console.error('R1: Failed to configure speech recognition:', configError);
+        updateStatus('R1: Speech configuration failed - ' + configError.message, 'stopped');
+        recognition = null;
+        return false;
+    }
 
     recognition.onstart = function() {
         isListening = true;
@@ -572,24 +599,116 @@ function startListening() {
 }
 
 function startRecognition() {
+    console.log('=== Starting R1 Speech Recognition ===');
+    
+    // Validate speech recognition state before attempting to start
     if (!recognition) {
+        console.log('No recognition object, attempting to initialize...');
         if (!initSpeechRecognition()) {
-            console.error('Speech recognition not available');
-            updateStatus('Speech recognition not supported', 'stopped');
+            console.error('R1: Speech recognition initialization failed');
+            updateStatus('R1: Speech recognition not supported on this device', 'stopped');
+            
+            // Fallback to audio-only mode
+            console.log('R1: Falling back to audio-only wake word detection');
+            setupR1AudioWakeWordDetection();
             return;
         }
     }
 
-    if (!isListening) {
-        try {
-            // Microphone is always enabled in continuous listening mode
-            recognition.start();
-            console.log('Started speech recognition for wake word detection');
-        } catch (error) {
-            console.error('Failed to start recognition:', error);
-            updateStatus('Failed to start - Retrying...', 'stopped');
-            setTimeout(() => startListening(), 2000);
-        }
+    // Check if already listening to avoid InvalidStateError
+    if (isListening) {
+        console.log('R1: Speech recognition already active, skipping start');
+        return;
+    }
+
+    // Validate recognition object state
+    if (!recognition) {
+        console.error('R1: Recognition object is null after initialization');
+        updateStatus('R1: Speech recognition object invalid', 'stopped');
+        return;
+    }
+
+    try {
+        console.log('R1: Attempting to start speech recognition...');
+        console.log('R1: Recognition state before start:', {
+            continuous: recognition.continuous,
+            interimResults: recognition.interimResults,
+            lang: recognition.lang
+        });
+
+        // Add a small delay to ensure previous session is fully ended
+        setTimeout(() => {
+            try {
+                recognition.start();
+                console.log('R1: Speech recognition start command sent');
+            } catch (startError) {
+                console.error('R1: Failed to execute recognition.start():', startError);
+                handleR1SpeechRecognitionError(startError);
+            }
+        }, 100);
+
+    } catch (error) {
+        console.error('R1: Failed to start recognition:', error);
+        handleR1SpeechRecognitionError(error);
+    }
+}
+
+// Enhanced R1-specific error handler
+function handleR1SpeechRecognitionError(error) {
+    console.error('R1 Speech Recognition Error Details:', {
+        name: error.name,
+        message: error.message,
+        code: error.code,
+        stack: error.stack
+    });
+
+    let errorMessage = 'R1 Speech Error: ';
+    let retryDelay = 3000;
+    let shouldRetry = true;
+
+    switch(error.name) {
+        case 'InvalidStateError':
+            errorMessage += 'Recognition already active or in invalid state';
+            retryDelay = 1000;
+            // Try to stop and restart
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (stopError) {
+                    console.log('R1: Could not stop recognition:', stopError.message);
+                }
+            }
+            break;
+        case 'NotAllowedError':
+            errorMessage += 'Microphone permission denied';
+            shouldRetry = false;
+            break;
+        case 'ServiceNotAllowedError':
+            errorMessage += 'Speech service not available';
+            shouldRetry = false;
+            break;
+        case 'NotSupportedError':
+            errorMessage += 'Speech recognition not supported';
+            shouldRetry = false;
+            break;
+        default:
+            errorMessage += error.message || 'Unknown error';
+            break;
+    }
+
+    updateStatus(errorMessage, shouldRetry ? 'connecting' : 'stopped');
+
+    if (shouldRetry) {
+        console.log(`R1: Retrying speech recognition in ${retryDelay}ms...`);
+        setTimeout(() => {
+            if (!isListening && permissionGranted) {
+                console.log('R1: Attempting speech recognition retry...');
+                startListening();
+            }
+        }, retryDelay);
+    } else {
+        console.log('R1: Speech recognition failed permanently, switching to audio-only mode');
+        setupR1AudioWakeWordDetection();
     }
 }
 
