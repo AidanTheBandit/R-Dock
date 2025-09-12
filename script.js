@@ -305,14 +305,7 @@ async function initAudioProcessing() {
         console.log('Created script processor');
 
         scriptProcessor.onaudioprocess = function(event) {
-            if (!isRecording) {
-                // Log once per second when not recording
-                if (Math.random() < 0.001) {
-                    console.log('Audio processing: not recording (isRecording=false)');
-                }
-                return;
-            }
-
+            // Always process audio for continuous listening (no PTT mode)
             const inputBuffer = event.inputBuffer;
             const inputData = inputBuffer.getChannelData(0);
 
@@ -323,9 +316,9 @@ async function initAudioProcessing() {
             }
             rms = Math.sqrt(rms / inputData.length);
 
-            // Log RMS values occasionally for debugging (R1-Walky style)
+            // Log RMS values occasionally for debugging (continuous mode)
             if (Math.random() < 0.01) { // Log ~1% of the time
-                console.log('RMS level:', rms.toFixed(4), 'isRecording:', isRecording, 'audioContext state:', audioContext?.state);
+                console.log('RMS level:', rms.toFixed(4), 'continuous listening active');
             }
 
             // If we detect voice activity, enable speech recognition
