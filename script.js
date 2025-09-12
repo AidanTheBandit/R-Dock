@@ -1,3 +1,71 @@
+// Debug overlay functionality
+let debugLogs = [];
+let originalConsoleLog = console.log;
+let originalConsoleError = console.error;
+let originalConsoleWarn = console.warn;
+let originalConsoleInfo = console.info;
+
+function initDebugOverlay() {
+    const debugToggle = document.getElementById('debug-toggle');
+    const debugOverlay = document.getElementById('debug-overlay');
+    const debugClose = document.getElementById('debug-close');
+    const debugContent = document.getElementById('debug-content');
+
+    // Override console methods to capture logs
+    console.log = function(...args) {
+        originalConsoleLog.apply(console, args);
+        addDebugLog('log', args.join(' '));
+    };
+
+    console.error = function(...args) {
+        originalConsoleError.apply(console, args);
+        addDebugLog('error', args.join(' '));
+    };
+
+    console.warn = function(...args) {
+        originalConsoleWarn.apply(console, args);
+        addDebugLog('warn', args.join(' '));
+    };
+
+    console.info = function(...args) {
+        originalConsoleInfo.apply(console, args);
+        addDebugLog('info', args.join(' '));
+    };
+
+    function addDebugLog(type, message) {
+        const timestamp = new Date().toLocaleTimeString();
+        const logEntry = `[${timestamp}] ${message}`;
+        debugLogs.push({ type, message: logEntry });
+
+        // Keep only last 50 logs
+        if (debugLogs.length > 50) {
+            debugLogs.shift();
+        }
+
+        updateDebugDisplay();
+    }
+
+    function updateDebugDisplay() {
+        debugContent.innerHTML = debugLogs.map(log => 
+            `<div class="debug-log ${log.type}">${log.message}</div>`
+        ).join('');
+        debugContent.scrollTop = debugContent.scrollHeight;
+    }
+
+    // Toggle debug overlay
+    debugToggle.addEventListener('click', function() {
+        debugOverlay.style.display = debugOverlay.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // Close debug overlay
+    debugClose.addEventListener('click', function() {
+        debugOverlay.style.display = 'none';
+    });
+
+    // Add initial log
+    addDebugLog('info', 'Debug overlay initialized');
+}
+
 // Voice Assistant Script for R-Dock
 // Based on R1-Walky microphone access patterns
 
@@ -15,19 +83,42 @@ async function requestMicrophonePermission() {
     try {
         console.log('Requesting microphone permission...');
 
-        // Get user media with specific constraints optimized for Android WebView
-        const stream = await navigator.mediaDevices.getUserMedia({
+        // Check if we already have permission
+        if (permissionGranted && mediaStream) {
+            console.log('Microphone already granted');
+            return true;
+        }
+
+        // Use R1-Walky audio constraints for better Android WebView compatibility
+        const constraints = {
             audio: {
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: false,
-                sampleRate: 16000, // Lower sample rate for better performance
-                channelCount: 1
+                sampleRate: 44100, // Match R1-Walky sample rate
+                channelCount: 1,
+                // Additional constraints for Android WebView
+                mandatory: {
+                    googEchoCancellation: true,
+                    googNoiseSuppression: true,
+                    googAutoGainControl: false
+                }
             }
-        });
+        };
+
+        console.log('Using R1-Walky style constraints:', constraints);
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
 
         mediaStream = stream;
         permissionGranted = true;
+
+        // Log audio track information
+        const audioTracks = stream.getAudioTracks();
+        console.log('Audio tracks:', audioTracks.length);
+        audioTracks.forEach((track, index) => {
+            console.log(`Track ${index}:`, track.label, track.enabled, track.readyState);
+        });
 
         // Disable audio tracks initially (PTT mode)
         stream.getAudioTracks().forEach(track => {
@@ -41,6 +132,8 @@ async function requestMicrophonePermission() {
 
     } catch (error) {
         console.error('Permission request failed:', error);
+        console.error('Error name:', error.name);
+        console.error('Error message:', error.message);
 
         let errorMessage = 'Microphone access required.';
         if (error.name === 'NotAllowedError') {
@@ -49,6 +142,10 @@ async function requestMicrophonePermission() {
             errorMessage = 'No microphone found.';
         } else if (error.name === 'NotReadableError') {
             errorMessage = 'Microphone is already in use.';
+        } else if (error.name === 'OverconstrainedError') {
+            errorMessage = 'Microphone constraints not supported. Trying fallback...';
+            // Try fallback without mandatory constraints
+            return await requestMicrophonePermissionFallback();
         }
 
         updateStatus(errorMessage, 'stopped');
@@ -60,6 +157,40 @@ async function requestMicrophonePermission() {
             }
         }, 3000);
 
+        return false;
+    }
+}
+
+// Fallback microphone request without mandatory constraints (R1-Walky style)
+async function requestMicrophonePermissionFallback() {
+    try {
+        console.log('Trying R1-Walky fallback microphone request...');
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: false,
+                sampleRate: 44100, // Match R1-Walky sample rate
+                channelCount: 1
+            }
+        });
+
+        mediaStream = stream;
+        permissionGranted = true;
+
+        stream.getAudioTracks().forEach(track => {
+            track.enabled = false;
+        });
+
+        updateStatus('Microphone ready (fallback) - listening for wake words', 'listening');
+        console.log('Microphone permission granted (fallback)');
+
+        return true;
+
+    } catch (fallbackError) {
+        console.error('Fallback permission request also failed:', fallbackError);
+        updateStatus('Microphone access failed completely', 'stopped');
         return false;
     }
 }
@@ -81,10 +212,12 @@ function initSpeechRecognition() {
     recognition.onstart = function() {
         isListening = true;
         updateStatus('Always Listening...', 'listening');
+        console.log('Speech recognition started');
     };
 
     recognition.onend = function() {
         isListening = false;
+        console.log('Speech recognition ended');
         updateStatus('Reconnecting...', 'connecting');
         // Auto-restart after a short delay
         setTimeout(() => {
@@ -98,6 +231,12 @@ function initSpeechRecognition() {
         console.error('Speech recognition error:', event.error);
         updateStatus('Error: ' + event.error + ' - Retrying...', 'stopped');
         // Auto-restart after error
+        setTimeout(() => {
+            if (!isListening && permissionGranted) {
+                startListening();
+            }
+        }, 2000);
+    };
         setTimeout(() => {
             if (!isListening && permissionGranted) {
                 startListening();
@@ -148,19 +287,33 @@ function initSpeechRecognition() {
 // Initialize audio processing for wake word detection (based on R1-Walky)
 async function initAudioProcessing() {
     try {
+        console.log('Initializing audio processing...');
+
+        if (!mediaStream) {
+            console.error('No media stream available for audio processing');
+            return false;
+        }
+
         if (!audioContext) {
             audioContext = new (window.AudioContext || window.webkitAudioContext)({
-                sampleRate: 16000
+                sampleRate: 44100 // Match R1-Walky sample rate
             });
+            console.log('Created audio context with R1-Walky sample rate:', audioContext.sampleRate);
         }
 
         if (audioContext.state === 'suspended') {
+            console.log('Resuming suspended audio context...');
             await audioContext.resume();
         }
 
+        console.log('Audio context state:', audioContext.state);
+
         // Create audio processing nodes
         const source = audioContext.createMediaStreamSource(mediaStream);
+        console.log('Created media stream source');
+
         scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+        console.log('Created script processor');
 
         scriptProcessor.onaudioprocess = function(event) {
             if (!isRecording) return;
@@ -175,6 +328,11 @@ async function initAudioProcessing() {
             }
             rms = Math.sqrt(rms / inputData.length);
 
+            // Log RMS values occasionally for debugging
+            if (Math.random() < 0.01) { // Log ~1% of the time
+                console.log('RMS level:', rms.toFixed(4));
+            }
+
             // If we detect voice activity, enable speech recognition
             if (rms > 0.01 && recognition && !isListening) {
                 console.log('Voice activity detected, starting speech recognition');
@@ -184,12 +342,14 @@ async function initAudioProcessing() {
 
         source.connect(scriptProcessor);
         scriptProcessor.connect(audioContext.destination);
+        console.log('Connected audio processing nodes');
 
-        console.log('Audio processing initialized');
+        console.log('Audio processing initialized successfully');
         return true;
 
     } catch (error) {
         console.error('Failed to initialize audio processing:', error);
+        console.error('Error details:', error.message);
         return false;
     }
 }
@@ -210,17 +370,39 @@ function startListening() {
 
 function startRecognition() {
     if (!recognition) {
-        if (!initSpeechRecognition()) return;
+        if (!initSpeechRecognition()) {
+            console.error('Speech recognition not available');
+            updateStatus('Speech recognition not supported', 'stopped');
+            return;
+        }
     }
 
     if (!isListening) {
         try {
+            // Enable microphone recording (R1-Walky style)
+            enableRecording(true);
             recognition.start();
+            console.log('Started speech recognition with R1-Walky audio setup');
         } catch (error) {
             console.error('Failed to start recognition:', error);
             updateStatus('Failed to start - Retrying...', 'stopped');
             setTimeout(() => startListening(), 2000);
         }
+    }
+}
+
+// Enable or disable microphone recording (R1-Walky style PTT mode)
+function enableRecording(enable) {
+    if (mediaStream) {
+        const audioTracks = mediaStream.getAudioTracks();
+        audioTracks.forEach(track => {
+            track.enabled = enable;
+            console.log(`Audio track ${track.label} enabled: ${enable} (readyState: ${track.readyState})`);
+        });
+        isRecording = enable;
+        console.log(`Recording ${enable ? 'enabled' : 'disabled'}`);
+    } else {
+        console.warn('No media stream available to enable/disable recording');
     }
 }
 
@@ -268,6 +450,9 @@ if (typeof window !== 'undefined') {
 
 // Event listeners
 document.addEventListener('DOMContentLoaded', function() {
+    // Initialize debug overlay
+    initDebugOverlay();
+
     // Attach event listeners after DOM is ready
     document.getElementById('requestPermBtn').addEventListener('click', async function() {
         updateStatus('Requesting microphone permission...', 'connecting');

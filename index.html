@@ -13,7 +13,14 @@
         <div class="response" id="response">AI responses will appear here...</div>
         <div class="controls">
             <button id="requestPermBtn" class="perm-btn">Request Microphone</button>
-            <button id="clearBtn" class="clear-btn">Clear</button>
+                <button id="debug-toggle" class="debug-toggle">Debug</button>
+    <div id="debug-overlay" class="debug-overlay">
+        <div class="debug-header">
+            <span>Console Debug</span>
+            <button id="debug-close">×</button>
+        </div>
+        <div id="debug-content" class="debug-content"></div>
+    </div>
         </div>
     </div>
     <script src="script.js"></script>
