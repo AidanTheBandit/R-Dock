@@ -1,174 +1,172 @@
-// Simple Speech Transcription - Works with existing UI
+// Ultra-simple speech transcription for embedded webviews
 
 let recognition = null;
-let transcript = '';
+let isListening = false;
 
 // Initialize speech recognition
 function initSpeech() {
+    console.log('Initializing speech recognition...');
+
     try {
-        // Try to create speech recognition
+        // Check for speech recognition support
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
         if (!SpeechRecognition) {
-            console.log('Speech recognition not available');
+            console.log('Speech recognition not supported');
             updateStatus('Speech recognition not supported');
             return false;
         }
 
         recognition = new SpeechRecognition();
-        recognition.continuous = true;
+
+        // Simple settings for embedded webviews
+        recognition.continuous = false; // Single session mode
         recognition.interimResults = true;
         recognition.lang = 'en-US';
 
+        // Handle results
         recognition.onresult = function(event) {
-            let finalTranscript = '';
-            let interimTranscript = '';
+            console.log('Speech result received');
+            let transcript = '';
 
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-                const result = event.results[i];
-                if (result.isFinal) {
-                    finalTranscript += result[0].transcript;
-                } else {
-                    interimTranscript += result[0].transcript;
-                }
+            for (let i = 0; i < event.results.length; i++) {
+                transcript += event.results[i][0].transcript;
             }
 
-            if (finalTranscript) {
-                transcript += finalTranscript;
-                updateTranscript();
-            } else if (interimTranscript) {
-                updateTranscript(interimTranscript);
-            }
+            updateTranscript(transcript);
         };
 
+        // Handle start
         recognition.onstart = function() {
             console.log('Speech recognition started');
+            isListening = true;
             updateStatus('Listening...');
         };
 
+        // Handle end
         recognition.onend = function() {
             console.log('Speech recognition ended');
+            isListening = false;
             updateStatus('Ready');
-            // Auto restart
-            setTimeout(() => {
-                if (recognition) startSpeech();
-            }, 1000);
         };
 
+        // Handle errors
         recognition.onerror = function(event) {
             console.log('Speech error:', event.error);
+            isListening = false;
             updateStatus('Error: ' + event.error);
         };
 
+        console.log('Speech recognition initialized');
         return true;
+
     } catch (error) {
-        console.log('Failed to initialize speech:', error);
-        updateStatus('Failed to initialize speech recognition');
+        console.log('Failed to initialize:', error);
+        updateStatus('Failed to initialize');
         return false;
     }
 }
 
-// Start speech recognition
-function startSpeech() {
+// Start listening
+function startListening() {
+    if (!recognition) {
+        if (!initSpeech()) return;
+    }
+
+    if (isListening) {
+        console.log('Already listening');
+        return;
+    }
+
     try {
-        if (recognition) {
-            recognition.start();
-        }
+        console.log('Starting speech recognition...');
+        recognition.start();
     } catch (error) {
-        console.log('Failed to start speech:', error);
+        console.log('Failed to start:', error);
         updateStatus('Failed to start: ' + error.message);
     }
 }
 
-// Stop speech recognition
-function stopSpeech() {
-    try {
-        if (recognition) {
+// Stop listening
+function stopListening() {
+    if (recognition && isListening) {
+        try {
             recognition.stop();
+        } catch (error) {
+            console.log('Failed to stop:', error);
         }
-    } catch (error) {
-        console.log('Failed to stop speech:', error);
     }
 }
 
 // Clear transcript
 function clearTranscript() {
-    transcript = '';
-    updateTranscript();
-    updateStatus('Transcript cleared');
+    updateTranscript('');
+    updateStatus('Cleared');
 }
 
-// Update transcript display (works with existing #transcript element)
-function updateTranscript(interim = '') {
+// Update transcript display
+function updateTranscript(text) {
     const transcriptElement = document.getElementById('transcript');
     if (transcriptElement) {
-        transcriptElement.innerHTML = `
-            <div style="color: black; margin-bottom: 5px;">${transcript}</div>
-            <div style="color: gray; font-style: italic;">${interim}</div>
-        `;
+        transcriptElement.textContent = text || 'Speech will appear here...';
     }
 }
 
-// Update status (works with existing #status element)
+// Update status
 function updateStatus(message) {
     const statusElement = document.getElementById('status');
     if (statusElement) {
         statusElement.textContent = message;
-        // Update class based on message
-        if (message.includes('Listening')) {
-            statusElement.className = 'status listening';
-        } else if (message.includes('Error') || message.includes('Failed')) {
-            statusElement.className = 'status error';
-        } else if (message.includes('Ready')) {
-            statusElement.className = 'status ready';
-        } else {
-            statusElement.className = 'status connecting';
-        }
+        statusElement.className = 'status connecting'; // Simple status
     }
 }
 
-// Initialize when page loads
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('Initializing speech transcription...');
+// Request microphone permission
+async function requestMicrophone() {
+    try {
+        console.log('Requesting microphone permission...');
+        updateStatus('Requesting permission...');
 
-    // Set up button event listeners
-    const requestPermBtn = document.getElementById('requestPermBtn');
-    const testSpeechBtn = document.getElementById('testSpeechBtn');
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                echoCancellation: false,
+                noiseSuppression: false
+            }
+        });
+
+        console.log('Permission granted');
+        stream.getTracks().forEach(track => track.stop()); // Clean up
+
+        updateStatus('Permission granted - click Test Speech');
+        return true;
+
+    } catch (error) {
+        console.log('Permission denied:', error);
+        updateStatus('Microphone permission denied');
+        return false;
+    }
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('Page loaded');
+
+    // Set up button listeners
+    const requestBtn = document.getElementById('requestPermBtn');
+    const testBtn = document.getElementById('testSpeechBtn');
     const clearBtn = document.getElementById('clearBtn');
 
-    if (requestPermBtn) {
-        requestPermBtn.addEventListener('click', async function() {
-            updateStatus('Requesting microphone permission...');
-            try {
-                await navigator.mediaDevices.getUserMedia({ audio: true });
-                updateStatus('Microphone permission granted');
-                // Try to initialize speech recognition
-                if (initSpeech()) {
-                    updateStatus('Ready - click Test Speech to begin');
-                }
-            } catch (error) {
-                updateStatus('Microphone permission denied');
-                console.log('Microphone permission error:', error);
-            }
-        });
+    if (requestBtn) {
+        requestBtn.addEventListener('click', requestMicrophone);
     }
 
-    if (testSpeechBtn) {
-        testSpeechBtn.addEventListener('click', function() {
-            if (!recognition) {
-                if (!initSpeech()) {
-                    updateStatus('Speech recognition not available');
-                    return;
-                }
-            }
-            startSpeech();
-        });
+    if (testBtn) {
+        testBtn.addEventListener('click', startListening);
     }
 
     if (clearBtn) {
         clearBtn.addEventListener('click', clearTranscript);
     }
 
-    // Initial status
-    updateStatus('Click "Request Microphone" to begin');
+    updateStatus('Click Request Microphone');
 });
