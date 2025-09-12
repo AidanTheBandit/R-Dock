@@ -1022,3 +1022,133 @@ document.addEventListener('DOMContentLoaded', async function() {
         console.error('All R1 microphone access attempts failed');
     }
 });
+
+// Comprehensive R1 Speech Recognition Diagnostic
+async function runR1SpeechDiagnostic() {
+    console.log('=== R1 SPEECH RECOGNITION DIAGNOSTIC ===');
+    updateStatus('Running R1 diagnostic...', 'connecting');
+    
+    const results = {
+        device: {},
+        apis: {},
+        permissions: {},
+        audio: {},
+        speechRecognition: {},
+        errors: []
+    };
+    
+    try {
+        // Device Detection
+        results.device = {
+            userAgent: navigator.userAgent,
+            platform: navigator.platform,
+            language: navigator.language,
+            vendor: navigator.vendor,
+            isR1: /rabbit|r1/i.test(navigator.userAgent),
+            isAndroidWebView: /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
+                            /Android.*wv/.test(navigator.userAgent) ||
+                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome'))
+        };
+        
+        // API Availability
+        results.apis = {
+            speechRecognition: typeof (window.SpeechRecognition || window.webkitSpeechRecognition),
+            webAudio: typeof (window.AudioContext || window.webkitAudioContext),
+            getUserMedia: typeof navigator.mediaDevices?.getUserMedia,
+            permissions: typeof navigator.permissions,
+            pluginMessageHandler: typeof PluginMessageHandler !== 'undefined'
+        };
+        
+        // Permission Testing
+        if (navigator.permissions) {
+            try {
+                const micPermission = await navigator.permissions.query({name: 'microphone'});
+                results.permissions.microphone = micPermission.state;
+            } catch (permError) {
+                results.permissions.microphone = 'query-failed: ' + permError.message;
+            }
+        } else {
+            results.permissions.microphone = 'permissions-api-unavailable';
+        }
+        
+        // Audio Testing
+        results.audio = await testMicrophoneAccess();
+        
+        // Speech Recognition Testing
+        if (typeof (window.SpeechRecognition || window.webkitSpeechRecognition) !== 'undefined') {
+            try {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                const testRecognition = new SpeechRecognition();
+                
+                results.speechRecognition = {
+                    canCreate: true,
+                    hasMethods: {
+                        start: typeof testRecognition.start === 'function',
+                        stop: typeof testRecognition.stop === 'function'
+                    },
+                    properties: {
+                        continuous: testRecognition.continuous,
+                        interimResults: testRecognition.interimResults,
+                        lang: testRecognition.lang
+                    }
+                };
+                
+                // Test if we can set properties
+                try {
+                    testRecognition.continuous = false;
+                    testRecognition.lang = 'en-US';
+                    results.speechRecognition.canSetProperties = true;
+                } catch (propError) {
+                    results.speechRecognition.canSetProperties = false;
+                    results.speechRecognition.propertyError = propError.message;
+                }
+                
+            } catch (srError) {
+                results.speechRecognition = {
+                    canCreate: false,
+                    error: srError.message
+                };
+            }
+        } else {
+            results.speechRecognition = {
+                canCreate: false,
+                error: 'Speech Recognition API not available'
+            };
+        }
+        
+    } catch (diagnosticError) {
+        results.errors.push('Diagnostic failed: ' + diagnosticError.message);
+        console.error('R1 Diagnostic error:', diagnosticError);
+    }
+    
+    // Display results
+    console.log('=== R1 DIAGNOSTIC RESULTS ===');
+    console.table(results.device);
+    console.table(results.apis);
+    console.table(results.permissions);
+    console.log('Audio test result:', results.audio);
+    console.table(results.speechRecognition);
+    
+    if (results.errors.length > 0) {
+        console.error('Diagnostic errors:', results.errors);
+    }
+    
+    // Provide recommendations
+    let statusMessage = 'R1 Diagnostic complete - ';
+    if (results.speechRecognition.canCreate && results.audio) {
+        statusMessage += 'Speech recognition should work';
+        updateStatus(statusMessage, 'listening');
+    } else if (results.audio) {
+        statusMessage += 'Audio works, speech recognition failed';
+        updateStatus(statusMessage, 'stopped');
+    } else {
+        statusMessage += 'Audio and speech recognition failed';
+        updateStatus(statusMessage, 'stopped');
+    }
+    
+    // Store results globally for debugging
+    window.r1DiagnosticResults = results;
+    console.log('R1: Diagnostic results stored in window.r1DiagnosticResults');
+    
+    return results;
+}
