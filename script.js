@@ -186,19 +186,14 @@ async function requestMicrophonePermission() {
     }
 }
 
-// Fallback microphone request without mandatory constraints (R1-Walky style)
+// Fallback microphone request without mandatory constraints (R1-optimized)
 async function requestMicrophonePermissionFallback() {
     try {
-        console.log('Trying R1-Walky fallback microphone request...');
+        console.log('Trying R1-optimized fallback microphone request...');
 
+        // Ultra-minimal constraints for R1 device
         const stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: false,
-                sampleRate: 44100, // Match R1-Walky sample rate
-                channelCount: 1
-            }
+            audio: true  // Simplest possible constraint for maximum compatibility
         });
 
         mediaStream = stream;
@@ -206,10 +201,17 @@ async function requestMicrophonePermissionFallback() {
 
         stream.getAudioTracks().forEach(track => {
             track.enabled = true; // Always enabled for continuous listening
+            console.log('Fallback audio track settings:', {
+                label: track.label,
+                enabled: track.enabled,
+                readyState: track.readyState,
+                kind: track.kind,
+                muted: track.muted
+            });
         });
 
-        updateStatus('Microphone ready (fallback) - continuously listening', 'listening');
-        console.log('Microphone permission granted (fallback) - continuous mode');
+        updateStatus('Microphone ready (R1 fallback) - continuously listening', 'listening');
+        console.log('Microphone permission granted (R1 fallback) - continuous mode');
 
         // Initialize audio processing immediately
         await initAudioProcessing();
@@ -217,8 +219,13 @@ async function requestMicrophonePermissionFallback() {
         return true;
 
     } catch (fallbackError) {
-        console.error('Fallback permission request also failed:', fallbackError);
-        updateStatus('Microphone access failed completely', 'stopped');
+        console.error('R1 fallback permission request also failed:', fallbackError);
+        console.error('Fallback error details:', {
+            name: fallbackError.name,
+            message: fallbackError.message,
+            constraint: fallbackError.constraint
+        });
+        updateStatus('All microphone access attempts failed for R1', 'stopped');
         return false;
     }
 }
