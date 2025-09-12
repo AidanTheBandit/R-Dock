@@ -179,21 +179,15 @@ button {
     background: #d32f2f;
 }
 
-.clear-btn {
-    background: #2196F3;
+.test-speech-btn {
+    background: #9C27B0;
     color: white;
-    border: none;
-    padding: 10px 15px;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 14px;
-    margin: 5px;
 }
 
-.clear-btn:hover {
-    background: #1976D2;
+.test-speech-btn:hover {
+    background: #7B1FA2;
 }
 
-.clear-btn:active {
-    background: #0D47A1;
+.test-speech-btn:active {
+    background: #4A148C;
 }

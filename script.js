@@ -551,6 +551,25 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    document.getElementById('testSpeechBtn').addEventListener('click', function() {
+        console.log('Testing speech recognition...');
+        updateStatus('Testing speech recognition...', 'connecting');
+
+        if (!recognition) {
+            console.error('Speech recognition not initialized');
+            updateStatus('Speech recognition not available', 'stopped');
+            return;
+        }
+
+        try {
+            recognition.start();
+            console.log('Started speech recognition test');
+        } catch (error) {
+            console.error('Failed to start speech recognition test:', error);
+            updateStatus('Speech recognition test failed', 'stopped');
+        }
+    });
+
     // Toggle recording button removed - continuous listening mode
 });
 
@@ -558,16 +577,28 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('DOMContentLoaded', async function() {
     updateStatus('Initializing Voice Assistant...', 'connecting');
 
+    // Log browser capabilities for debugging
+    console.log('=== Browser Capability Check ===');
+    console.log('User Agent:', navigator.userAgent);
+    console.log('Web Speech API available:', typeof (window.SpeechRecognition || window.webkitSpeechRecognition));
+    console.log('Web Audio API available:', typeof window.AudioContext || typeof window.webkitAudioContext);
+    console.log('getUserMedia available:', typeof navigator.mediaDevices?.getUserMedia);
+    console.log('================================');
+
     // Request microphone permission first
     const permissionGranted = await requestMicrophonePermission();
     if (permissionGranted) {
         // Initialize speech recognition
-        initSpeechRecognition();
+        const speechInitialized = initSpeechRecognition();
 
         // Initialize audio processing for voice activity detection
         await initAudioProcessing();
 
         // Start speech recognition immediately for continuous listening
-        startListening();
+        if (speechInitialized) {
+            startListening();
+        } else {
+            updateStatus('Speech recognition not available - audio processing only', 'stopped');
+        }
     }
 });
