@@ -10,6 +10,7 @@ This web app creates a voice-activated assistant for the R1 device that:
 - **Wake Word Detection**: Responds to "hey rabbit" or "R1"
 - **AI Integration**: Sends detected prompts to the R1's LLM
 - **Persistent Mode**: Designed for continuous operation without manual intervention
+- **R1-Walky Inspired**: Uses proven microphone access patterns from the R1-Walky project
 
 ## Features
 
@@ -29,9 +30,20 @@ This app is specifically designed for Android WebView on AOSP and includes:
 - **Robust Error Recovery**: Handles permission denials and WebView-specific issues
 - **Optimized Audio Settings**: Lower sample rate and mono channel for better performance
 
+## File Structure
+
+```
+R-Dock/
+├── index.html      # Main HTML structure
+├── styles.css      # CSS styles
+├── script.js       # JavaScript functionality
+├── README.md       # This documentation
+└── docs.md         # R1 SDK documentation
+```
+
 ## Usage
 
-1. Open `index.html` in Android WebView
+1. Open `index.html` in Android WebView or a compatible browser
 2. The app automatically requests microphone permission
 3. If permission is denied, click "Request Microphone" to try again
 4. Once permission is granted, the app starts listening automatically
