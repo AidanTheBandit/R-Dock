@@ -68,6 +68,7 @@ function initDebugOverlay() {
 
 // Voice Assistant Script for R-Dock
 // Based on R1-Walky microphone access patterns
+// Continuous listening mode - no PTT required
 
 let recognition = null;
 let isListening = false;
@@ -76,7 +77,9 @@ let permissionGranted = false;
 let audioContext = null;
 let mediaStream = null;
 let scriptProcessor = null;
-let isRecording = false;
+let isRecording = true; // Always recording in continuous mode
+let wakeWordDetected = false;
+let lastWakeWordTime = 0;
 
 // Request microphone permission and get audio stream (based on R1-Walky approach)
 async function requestMicrophonePermission() {
@@ -114,7 +117,7 @@ async function requestMicrophonePermission() {
             console.log(`Track ${index}:`, track.label, track.enabled, track.readyState);
         });
 
-        // Enable audio tracks immediately for continuous listening (not PTT mode)
+        // Enable audio tracks immediately for continuous listening (no PTT mode)
         stream.getAudioTracks().forEach(track => {
             track.enabled = true;
             console.log(`Enabled audio track for continuous listening: ${track.label} enabled=${track.enabled}, readyState=${track.readyState}`);
@@ -122,6 +125,9 @@ async function requestMicrophonePermission() {
 
         updateStatus('Microphone ready - continuously listening for wake words', 'listening');
         console.log('Microphone permission granted - continuous listening mode enabled');
+
+        // Initialize audio processing immediately
+        await initAudioProcessing();
 
         return true;
 
@@ -175,11 +181,14 @@ async function requestMicrophonePermissionFallback() {
         permissionGranted = true;
 
         stream.getAudioTracks().forEach(track => {
-            track.enabled = false;
+            track.enabled = true; // Always enabled for continuous listening
         });
 
-        updateStatus('Microphone ready (fallback) - listening for wake words', 'listening');
-        console.log('Microphone permission granted (fallback)');
+        updateStatus('Microphone ready (fallback) - continuously listening', 'listening');
+        console.log('Microphone permission granted (fallback) - continuous mode');
+
+        // Initialize audio processing immediately
+        await initAudioProcessing();
 
         return true;
 
@@ -309,7 +318,7 @@ async function initAudioProcessing() {
             const inputBuffer = event.inputBuffer;
             const inputData = inputBuffer.getChannelData(0);
 
-            // Simple voice activity detection (R1-Walky style)
+            // RMS-based voice activity detection (R1-Walky style)
             let rms = 0;
             for (let i = 0; i < inputData.length; i++) {
                 rms += inputData[i] * inputData[i];
@@ -321,13 +330,24 @@ async function initAudioProcessing() {
                 console.log('RMS level:', rms.toFixed(4), 'continuous listening active');
             }
 
-            // If we detect voice activity, enable speech recognition
-            if (rms > 0.01 && recognition && !isListening) {
-                console.log('Voice activity detected, starting speech recognition (RMS:', rms.toFixed(4), ')');
-                try {
-                    recognition.start();
-                } catch (error) {
-                    console.error('Failed to start recognition on voice activity:', error);
+            // Voice activity detection threshold (R1-Walky style)
+            const voiceThreshold = 0.01;
+            const currentTime = Date.now();
+
+            if (rms > voiceThreshold) {
+                // Voice activity detected
+                if (!wakeWordDetected && (currentTime - lastWakeWordTime) > 2000) { // Prevent rapid retriggering
+                    console.log('Voice activity detected, checking for wake words (RMS:', rms.toFixed(4), ')');
+
+                    // Start speech recognition to detect wake words
+                    if (recognition && !isListening) {
+                        try {
+                            recognition.start();
+                            console.log('Started speech recognition for wake word detection');
+                        } catch (error) {
+                            console.error('Failed to start recognition on voice activity:', error);
+                        }
+                    }
                 }
             }
         };
