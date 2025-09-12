@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>R-Dock Voice Assistant</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 10px;
+            background: #f0f0f0;
+            width: 240px;
+            height: 282px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        .status {
+            text-align: center;
+            margin-bottom: 10px;
+            padding: 5px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .listening {
+            background: #4CAF50;
+            color: white;
+        }
+        .stopped {
+            background: #f44336;
+            color: white;
+        }
+        .transcript {
+            flex: 1;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 5px;
+            margin-bottom: 10px;
+            background: white;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        .response {
+            flex: 1;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 5px;
+            background: #e8f5e8;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        .controls {
+            display: flex;
+            gap: 5px;
+            margin-top: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .start-btn {
+            background: #4CAF50;
+            color: white;
+        }
+        .stop-btn {
+            background: #f44336;
+            color: white;
+        }
+        .clear-btn {
+            background: #2196F3;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="status" class="status stopped">Voice Assistant Stopped</div>
+
+        <div class="transcript" id="transcript">Speech will appear here...</div>
+        <div class="response" id="response">AI responses will appear here...</div>
+
+        <div class="controls">
+            <button id="startBtn" class="start-btn">Start Listening</button>
+            <button id="stopBtn" class="stop-btn">Stop Listening</button>
+            <button id="clearBtn" class="clear-btn">Clear</button>
+        </div>
+    </div>
+
+    <script>
+        let recognition = null;
+        let isListening = false;
+        let lastTranscript = '';
+
+        // Initialize speech recognition
+        function initSpeechRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                alert('Speech recognition not supported in this browser');
+                return false;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = function() {
+                isListening = true;
+                updateStatus('Listening...', 'listening');
+            };
+
+            recognition.onend = function() {
+                isListening = false;
+                updateStatus('Voice Assistant Stopped', 'stopped');
+            };
+
+            recognition.onerror = function(event) {
+                console.error('Speech recognition error:', event.error);
+                updateStatus('Error: ' + event.error, 'stopped');
+            };
+
+            recognition.onresult = function(event) {
+                let finalTranscript = '';
+                let interimTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript;
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+
+                // Update transcript display
+                const currentTranscript = finalTranscript || interimTranscript;
+                if (currentTranscript) {
+                    document.getElementById('transcript').textContent = currentTranscript;
+                    lastTranscript = currentTranscript;
+
+                    // Check for wake words
+                    const lowerTranscript = currentTranscript.toLowerCase();
+                    if (lowerTranscript.includes('hey rabbit') || lowerTranscript.includes('r1')) {
+                        // Extract the prompt after the wake word
+                        let prompt = currentTranscript;
+                        if (lowerTranscript.includes('hey rabbit')) {
+                            prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('hey rabbit') + 10).trim();
+                        } else if (lowerTranscript.includes('r1')) {
+                            prompt = currentTranscript.substring(currentTranscript.toLowerCase().indexOf('r1') + 2).trim();
+                        }
+
+                        if (prompt) {
+                            sendToAI(prompt);
+                        }
+                    }
+                }
+            };
+
+            return true;
+        }
+
+        function updateStatus(message, className) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = 'status ' + className;
+        }
+
+        function sendToAI(prompt) {
+            if (typeof PluginMessageHandler !== 'undefined') {
+                // Send to R1 LLM
+                PluginMessageHandler.postMessage(JSON.stringify({
+                    message: prompt,
+                    useLLM: true,
+                    wantsR1Response: true,
+                    wantsJournalEntry: true
+                }));
+
+                // Show that we're sending to AI
+                document.getElementById('response').textContent = 'Sending to AI: ' + prompt;
+            } else {
+                // Fallback for testing in regular browser
+                document.getElementById('response').textContent = 'AI Response: This is a simulated response to: ' + prompt;
+            }
+        }
+
+        // Handle AI responses
+        if (typeof window !== 'undefined') {
+            window.onPluginMessage = function(data) {
+                console.log('Received plugin message:', data);
+
+                if (data.data) {
+                    try {
+                        const parsedData = JSON.parse(data.data);
+                        document.getElementById('response').textContent = 'AI: ' + JSON.stringify(parsedData);
+                    } catch (e) {
+                        document.getElementById('response').textContent = 'AI: ' + data.data;
+                    }
+                } else {
+                    document.getElementById('response').textContent = 'AI: ' + data.message;
+                }
+            };
+        }
+
+        // Event listeners
+        document.getElementById('startBtn').addEventListener('click', function() {
+            if (!recognition) {
+                if (!initSpeechRecognition()) return;
+            }
+
+            if (!isListening) {
+                recognition.start();
+            }
+        });
+
+        document.getElementById('stopBtn').addEventListener('click', function() {
+            if (recognition && isListening) {
+                recognition.stop();
+            }
+        });
+
+        document.getElementById('clearBtn').addEventListener('click', function() {
+            document.getElementById('transcript').textContent = 'Speech will appear here...';
+            document.getElementById('response').textContent = 'AI responses will appear here...';
+            lastTranscript = '';
+        });
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            initSpeechRecognition();
+        });
+    </script>
+</body>
+</html>
