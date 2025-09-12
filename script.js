@@ -224,28 +224,41 @@ function initSpeechRecognition() {
     console.log('SpeechRecognition available:', typeof window.SpeechRecognition);
     console.log('User agent:', navigator.userAgent);
 
-    // Check for Android WebView specific limitations
+    // Enhanced Android WebView detection for R1 device
     const isAndroidWebView = /Android.*Version\/[\d.]+/.test(navigator.userAgent) ||
                             /Android.*wv/.test(navigator.userAgent) ||
-                            navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome');
+                            (navigator.userAgent.includes('Android') && !navigator.userAgent.includes('Chrome')) ||
+                            /rabbit|r1/i.test(navigator.userAgent);
 
-    console.log('Detected Android WebView:', isAndroidWebView);
+    console.log('Detected Android WebView (including R1):', isAndroidWebView);
 
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
         console.log('Speech recognition not supported, using audio processing only');
-        updateStatus('Speech recognition not supported - audio processing only', 'stopped');
+        updateStatus('Speech recognition not supported - using audio only', 'stopped');
         return false;
     }
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    recognition = new SpeechRecognition();
+    
+    try {
+        recognition = new SpeechRecognition();
+    } catch (error) {
+        console.error('Failed to create SpeechRecognition:', error);
+        updateStatus('Speech recognition initialization failed', 'stopped');
+        return false;
+    }
 
-    // Android WebView specific settings
+    // R1/Android WebView optimized settings
     if (isAndroidWebView) {
-        console.log('Configuring for Android WebView...');
-        recognition.continuous = false; // WebView might not support continuous well
-        recognition.interimResults = false; // Disable interim results for WebView
+        console.log('Configuring for R1/Android WebView...');
+        recognition.continuous = false; // Single recognition sessions work better on R1
+        recognition.interimResults = false; // Disable interim results for stability
         recognition.maxAlternatives = 1;
+        
+        // Shorter timeout for R1 device
+        if (recognition.serviceURI) {
+            recognition.serviceURI = 'https://www.google.com/speech-api/v1/recognize';
+        }
     } else {
         recognition.continuous = true;
         recognition.interimResults = true;
@@ -263,42 +276,100 @@ function initSpeechRecognition() {
         isListening = false;
         console.log('Speech recognition ended');
 
-        // In continuous listening mode, restart immediately
-        updateStatus('Restarting recognition...', 'connecting');
-
-        // For Android WebView, use a slightly longer delay
-        const restartDelay = isAndroidWebView ? 500 : 100;
-
-        // Restart speech recognition immediately for continuous listening
-        if (permissionGranted && isRecording) {
-            setTimeout(() => {
-                if (!isListening && permissionGranted) {
-                    console.log('Restarting speech recognition for continuous listening');
-                    startListening();
+        // R1-optimized restart logic
+        if (isAndroidWebView) {
+            updateStatus('Recognition session ended - restarting...', 'connecting');
+            
+            // For R1/Android WebView, use longer restart delay and check permissions
+            setTimeout(async () => {
+                if (!isListening && permissionGranted && isRecording) {
+                    // Double-check microphone permission before restart
+                    try {
+                        const permissionStatus = await navigator.permissions.query({name: 'microphone'});
+                        if (permissionStatus.state === 'granted') {
+                            console.log('Restarting speech recognition for R1 device');
+                            startListening();
+                        } else {
+                            console.log('Microphone permission lost, requesting again');
+                            updateStatus('Microphone permission lost - click to retry', 'stopped');
+                        }
+                    } catch (permError) {
+                        console.log('Permission check failed, attempting restart anyway');
+                        startListening();
+                    }
                 }
-            }, restartDelay);
+            }, 1000); // Longer delay for R1
+        } else {
+            // Standard browser behavior
+            updateStatus('Restarting recognition...', 'connecting');
+            const restartDelay = 100;
+
+            if (permissionGranted && isRecording) {
+                setTimeout(() => {
+                    if (!isListening && permissionGranted) {
+                        console.log('Restarting speech recognition for continuous listening');
+                        startListening();
+                    }
+                }, restartDelay);
+            }
         }
     };
 
     recognition.onerror = function(event) {
         console.error('Speech recognition error:', event.error, event.message);
-        updateStatus('Recognition error: ' + event.error, 'stopped');
+        console.error('Full error event:', event);
+        
+        // Detailed error handling for R1 device
+        let errorMessage = 'Recognition error: ' + event.error;
+        let shouldRetry = true;
+        let retryDelay = isAndroidWebView ? 3000 : 1000;
 
-        // Handle Android WebView specific errors
-        if (isAndroidWebView && event.error === 'not-allowed') {
-            console.log('Android WebView microphone permission issue');
-            updateStatus('Microphone permission required', 'stopped');
-            return;
+        switch(event.error) {
+            case 'not-allowed':
+                if (isAndroidWebView) {
+                    console.log('R1/Android WebView microphone permission issue');
+                    errorMessage = 'Microphone permission denied - please allow access';
+                    shouldRetry = false;
+                } else {
+                    errorMessage = 'Microphone access denied';
+                    shouldRetry = false;
+                }
+                break;
+            case 'no-speech':
+                errorMessage = 'No speech detected - continuing to listen';
+                retryDelay = isAndroidWebView ? 500 : 200;
+                break;
+            case 'audio-capture':
+                errorMessage = 'Audio capture failed - retrying';
+                retryDelay = isAndroidWebView ? 2000 : 1000;
+                break;
+            case 'network':
+                errorMessage = 'Network error - retrying';
+                retryDelay = isAndroidWebView ? 5000 : 2000;
+                break;
+            case 'aborted':
+                errorMessage = 'Recognition aborted - restarting';
+                retryDelay = isAndroidWebView ? 1000 : 500;
+                break;
+            case 'service-not-allowed':
+                errorMessage = 'Speech service not allowed';
+                shouldRetry = false;
+                break;
+            default:
+                errorMessage = 'Unknown error: ' + event.error + ' - retrying';
         }
 
-        // In continuous mode, retry after error
-        const retryDelay = isAndroidWebView ? 2000 : 1000;
-        setTimeout(() => {
-            if (!isListening && permissionGranted && isRecording) {
-                console.log('Retrying speech recognition after error');
-                startListening();
-            }
-        }, retryDelay);
+        updateStatus(errorMessage, shouldRetry ? 'connecting' : 'stopped');
+
+        // In continuous mode, retry after error (unless permission denied)
+        if (shouldRetry) {
+            setTimeout(() => {
+                if (!isListening && permissionGranted && isRecording) {
+                    console.log('Retrying speech recognition after error:', event.error);
+                    startListening();
+                }
+            }, retryDelay);
+        }
     };
 
     recognition.onresult = function(event) {
